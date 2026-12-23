@@ -1,0 +1,77 @@
+# Product design
+
+[Underspec](../README.md) · Proposal
+
+## The review we want
+
+A maintainer opens a pull request changing a contract. A coding agent will implement it once the team agrees on the behavior. Before then, the maintainer wants to know **which decisions two careful implementers could make differently, and who would notice**.
+
+The unit of review is a decision. Ten examples exposing the same missing boundary rule should lead to one question. If the author answers it, the next reviewer should be able to see exactly what changed and why.
+
+The first users are maintainers of APIs, event streams and small state machines. A good starting case fits one operation, a short history and an outcome a reviewer can describe in a sentence. Questions about taste, architecture or the quality of prose fall outside this scope.
+
+## What counts as evidence
+
+The reviewer selects the spec and any other sources that define the contract. A review can start with a single Markdown file before any implementation exists.
+
+| Source | Role | Example |
+| --- | --- | --- |
+| Selected requirements and approved decisions | Define the rules in scope | A resume response must include newer events |
+| Supplied tests, callers and current code | Show how a choice could affect somebody | A counter increments once per delivery |
+| Modeling assumptions | Make a small investigation possible | The log stays fixed during a response |
+| Explicitly permitted variation | Describes freedom the owner wants to keep | A delivery may repeat if the consumer handles it |
+
+A test gains authority only when the owner designates it as part of the contract. A change often aims to replace existing behavior. Inferring a rule from the very implementation under review could hide the decision the author needs to make.
+
+Keep exact source excerpts and locations with every rule. If two authoritative sources conflict, show both. If a source is missing, mark that part of the review incomplete. Never silently settle either case by following the current code.
+
+## A review comment
+
+The [reconnect example](../examples/resume.md) could produce this comment on a spec change.
+
+> **May the server send the checkpoint event again?**
+>
+> With stored IDs 7 and 8, a client resuming from 7 can receive either `[8]` or `[7, 8]` under R1–R3. R2 covers higher and lower IDs. R3 permits both ordered responses.
+>
+> The example subscriber has already applied event 7. Replaying it changes the final counter from 7 to 12. This assumes a fixed log and a subscriber that adds every delivery.
+>
+> Should the server exclude the checkpoint, always include it when available, or allow either response? Another policy is possible too.
+
+The reviewer can inspect the model, replay the case or challenge an assumption. The observation matters. If the only relevant subscriber ignores repeated IDs, there is no reason to interrupt the author about the final counter value.
+
+## Deciding what to surface
+
+Prefer an observed consequence in a supplied caller over a hypothetical one. A hypothetical consequence is still useful for a new feature if the report labels it clearly. Suppress purely internal differences unless a selected observation makes them relevant.
+
+| Situation | Review action |
+| --- | --- |
+| Two allowed responses change the caller's outcome | Ask for a decision and show both outcomes |
+| A caller assumes a guarantee the contract expressly declines | Ask whether the caller must adapt |
+| The owner explicitly accepts the variation for this caller | Keep the decision visible on replay and skip the question |
+| Two plausible readings of a term diverge | Quote the term and ask which reading applies |
+| A required case has no allowed response | Show the conflicting rules or suspect assumptions |
+| A relevant clause cannot be modeled | State what remains unknown and why |
+
+For the first evaluation, present at most three questions per review. Group by the decision that would resolve them. Keep the other examples and coverage limits available for inspection. An interrupted review must stay visible even when the question budget is full.
+
+## What survives a review
+
+A reviewer can **choose a rule**, **allow variation**, **correct the model** or **defer**. An agent may propose an answer. Only a person authorized to change the contract can settle it.
+
+For a chosen rule, propose a small spec edit and an acceptance example. Keep the original disagreement as a fixture. Run the [clarification checks](analysis.md#checking-a-clarification) against the proposed model. The reviewer checks that the prose, example and model agree before committing them together.
+
+For allowed variation, record which outcomes are permitted, for which consumer and observation, under which assumptions. A later review that adds a different consumer must reconsider the impact. Deferral leaves the question open. Correcting the model invalidates the old result and starts a new check.
+
+## A second kind of decision
+
+A ticket says “Apply a 20% member discount and a $10 voucher. Both apply to this order.” On a $100 order, one reader applies the percentage first and charges $70. Another subtracts the voucher first and charges $72.
+
+The question is which amount the percentage applies to. If the agent wrote two separate formulas to produce those answers, the report should call them *competing readings*. The result becomes a checked disagreement in one model only if the reviewed rules actually leave the order open. An existing pricing policy that specifies the base amount might settle the question immediately.
+
+## Related work
+
+- [GitHub Spec Kit’s clarification workflow](https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md) asks focused questions and writes the answers back into the spec.
+- [Distinguishing inputs](https://www.microsoft.com/en-us/research/podcast/program-synthesis-and-the-art-of-programming-by-intent-with-dr-sumit-gulwani/) expose disagreements between candidate programs that already match the examples.
+- [IronSpec](https://www.usenix.org/conference/osdi24/presentation/goldweber) applies testing techniques to formal specifications themselves.
+
+Underspec combines these ideas around a question we can [evaluate](evaluation.md). Does showing the consequence for a specific caller, then replaying the decision against future revisions, help maintainers settle more real questions with less review effort?
