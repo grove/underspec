@@ -2,7 +2,7 @@
 
 [Underspec](../README.md) · Worked example
 
-This is a fictional contract and a runnable, hand-written model. It shows exactly what the proposed checker should establish. The translation from English is visible so you can challenge it.
+This is a fictional contract and a runnable, hand-written model. It shows what a deterministic checker should establish. The translation from English is visible so you can challenge it. A coding agent could easily reason through or reproduce this tiny example. It is a reference fixture for a future general-purpose checker, not evidence that Underspec outperforms a coding agent on realistic specifications.
 
 ## The contract
 

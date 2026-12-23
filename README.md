@@ -22,6 +22,28 @@ Underspec combines AI-assisted interpretation of specifications with determinist
 
 The aim is to make specification verification a routine part of software development, alongside testing and static analysis. A good specification settles the decisions that matter while leaving room for legitimate implementation choices.
 
+## Why not just use a coding agent?
+
+A coding agent can review a specification, suggest edge cases, ask clarification questions and even write its own verification program. Those abilities alone do not justify Underspec.
+
+**Underspec must provide a reusable, deterministic verification engine that coding agents can invoke but do not have to reinvent.** A language model proposes the rules to investigate. A general-purpose checker searches the space of behaviors permitted by those rules and produces evidence that can be checked without that model.
+
+| A coding agent reviewing a spec | What Underspec must add |
+| --- | --- |
+| Reasons about likely ambiguities and selects examples | Systematically searches a declared space of inputs and behaviors, using constraint solving or exhaustive enumeration |
+| Suggests that two outcomes are possible | Checks a pair of outcomes against the same frozen model and shared input |
+| Reports that it found no further problems | Establishes whether a disagreement is impossible within the modeled scope, or explicitly reports incomplete analysis |
+| Proposes a clarification | Checks that the revised rules exclude the unwanted behavior, preserve the intended behavior and leave required inputs feasible |
+| Can repeat an investigation or generate custom tests | Saves versioned models, witnesses and decisions that a fixed checker can replay in CI without AI |
+
+For example, when many business rules interact, the checker can search for **one input with two permitted, materially different outcomes** without relying on an agent to guess which combination exposes the issue. If a complete search rules out such a pair and all required inputs remain feasible, that is a bounded verification result. An interrupted search cannot justify the same conclusion.
+
+The agent can use existing solvers itself, too. The distinction is a general, versioned analysis and replay capability with explicit semantics and coverage, integrated into the specification lifecycle. The checker must run independently of the agent; it must not simply accept an AI-generated verdict or a bespoke test that hard-codes the expected answer.
+
+This is a product requirement and a falsifiable hypothesis. If Underspec cannot materially outperform a capable coding agent with a strong specification-review skill and ordinary engineering tools, including its own generated checks, it does not warrant a standalone product. See the [evaluation criteria](docs/evaluation.md).
+
+All verification claims remain conditional on the model, assumptions and scope. Deterministic search cannot establish whether the model faithfully captures every relevant requirement in natural language.
+
 **Status** · Design stage. There is no installable CLI yet. You can [run the worked example](examples/resume.md) with Python's standard library.
 
 ## Would you send event 7 again?
@@ -60,7 +82,7 @@ If replay is intentional, the subscriber may need to ignore duplicates. A client
 3. **Record the decision.** Approve a rule, explicitly allow both outcomes or leave the question open.
 4. **Check the edit.** Replay the example and nearby cases. Verify that the new rule still permits the intended behavior and excludes the unwanted one.
 
-A checker can establish what a model permits. People still decide whether that model captures their intent. Finding no disagreement within a search limit gives no guarantee beyond that limit.
+The checker must independently validate any proposed disagreement and recheck approved decisions against the revised model. People still decide whether the model captures their intent. Finding no disagreement within a search limit gives no guarantee beyond that limit.
 
 ## Project documents
 

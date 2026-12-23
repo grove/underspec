@@ -4,6 +4,18 @@
 
 Keep the search and replay small enough to run locally without a model provider. A coding agent can prepare candidate models and explain results. Every claim about what a model permits must come from the checker.
 
+## The boundary between the agent and the engine
+
+The engine is the product's computational core, exposed as a local CLI and eventually a stable library interface. It must be usable by any coding agent, by CI and by a developer without an AI subscription. Agent integrations are clients of that core.
+
+- **Agent:** extracts candidate constraints with source references, proposes assumptions and relevant observations, explains results and suggests clarifications. Its outputs are untrusted proposals.
+- **Engine:** validates a declarative model, executes a generic search, independently replays witnesses, checks feasibility and compares revisions. It owns the meaning of result statuses and reports search completeness.
+- **Owner:** judges faithfulness to the source, determines intended behavior and approves or corrects the model and decisions.
+
+No per-review, agent-generated executable checker belongs in the path that gives a finding checked status. Models and candidate witnesses are data. The same reviewed, versioned evaluator must handle each supported model, and must recompute verdicts from the data rather than accepting the agent's conclusions. This also prevents a fresh model call from quietly changing the meaning of a saved check.
+
+This requirement is independent of which language, solver or agent provider we choose. A workflow that only prompts an agent to review a spec and generate a report could be a useful skill; it is not the core we intend to build.
+
 ## Data flow
 
 ```text
@@ -52,7 +64,11 @@ The [example](../examples/resume.md) needs only these ingredients.
 
 Expose the source for each constraint and for the observation separately. The log size and fixed snapshot belong to the assumptions. The rule about higher IDs belongs to R2. The initial sum comes from the example subscriber. A reviewer must be able to change any one of these without rewriting the search.
 
-Begin with exhaustive enumeration for tiny cases. Bound the number of inputs, candidates per input, elapsed time and memory. Do not silently reduce declared domains to fit the budget. If enumeration becomes the bottleneck, evaluate a solver such as Z3 against the same fixtures. Require agreement with enumeration on small domains before using a new backend for larger ones.
+Begin with exhaustive enumeration for tiny cases as an executable reference for the semantics. Bound the number of inputs, candidates per input, elapsed time and memory. Do not silently reduce declared domains to fit the budget.
+
+Add a constraint-solving backend (Z3 is an initial candidate) for a supported fragment before claiming that the engine provides a scalable search capability. Encode shared inputs and alternative behaviors symbolically so the engine can discover interactions without separate hand-written checks. Compare the solver and reference enumeration on small domains, including inconsistent rules, intentional variation, negative results and interrupted searches. Require witness replay and record the backend, encoding version, scope and result. A solver's unknown or error response must remain inconclusive.
+
+Enumeration and solver backends must share one declarative model contract and observation semantics. Evaluate bounded search capability before adding a larger collection of verification engines. A solver invocation alone adds little value if the translation, bounds and results cannot be reproduced.
 
 ## Replayable evidence
 
@@ -79,7 +95,7 @@ This illustrative JSON fragment shows the part of one finding replay needs from 
 }
 ```
 
-Replay must reject a changed total, an unknown ID, a response in the wrong order or a pair with identical observations. Validate any derived state, including the starting total. Replay of a positive witness only needs to evaluate two behaviors. Reproducing a claim that no pair exists requires running the complete bounded check again.
+Replay must reject a changed total, an unknown ID, a response in the wrong order or a pair with identical observations. Validate any derived state, including the starting total. Replay of a positive witness only needs to evaluate two behaviors. Reproducing a claim that no pair exists requires rerunning the complete bounded check or validating a suitable proof artifact from the recorded backend when available.
 
 ## Proposed CLI
 

@@ -10,6 +10,21 @@ The unit of review is a decision. Ten examples exposing the same missing boundar
 
 The first users are maintainers of APIs, event streams and small state machines. A good starting case fits one operation, a short history and an outcome a reviewer can describe in a sentence. Questions about taste, architecture or the quality of prose fall outside this scope.
 
+## Why this warrants a tool
+
+A well-prompted coding agent is the baseline, including an agent that can write and execute custom analyses. Underspec's defensible capability is a general search and replay engine that can be applied to new specifications without the agent implementing a new checker for every case.
+
+Every feature must advance at least one of these goals.
+
+- Find consequential combinations that an agent's reasoning and selected tests overlook, by searching a declared space of allowed behavior.
+- Provide checkable evidence for each claim, including the scope of any complete search and explicit unknowns for incomplete checks.
+- Check the effect of a clarification over more than the example that motivated it.
+- Preserve versioned, executable decisions that can be rerun locally or in CI with no further model calls.
+
+An agent may suggest a question before a model is available. Label it as an unverified hypothesis. A checked finding requires an actual result from the fixed engine. Agent-generated prose, a second agent agreeing or a passing bespoke test is insufficient on its own. A useful question can still be valuable when no formal model is available, but it must not acquire a verification status.
+
+Human attention is the scarce resource. The product must improve the number of consequential decisions settled per unit of review effort, rather than simply generating more questions. We will test this against a strong agent baseline before investing in broader language support, additional backends or UI polish. If the engine adds no material value beyond a reusable skill, reconsider the standalone product.
+
 ## What counts as evidence
 
 The reviewer selects the spec and any other sources that define the contract. A review can start with a single Markdown file before any implementation exists.

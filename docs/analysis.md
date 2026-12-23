@@ -2,6 +2,14 @@
 
 [Underspec](../README.md) · Proposed analysis semantics
 
+## The computational capability
+
+Given a validated model, the engine must search over admissible scenarios and allowed behaviors, rather than checking only the examples an agent has proposed. For supported fragments, exhaustive enumeration or a sound constraint-solving backend can determine whether a pair of permitted but observably different behaviors exists. This is the capability the product must contribute to an agent's workflow.
+
+Positive results require concrete replayable witnesses. Negative results require a completed exhaustive search or an appropriately justified solver result for the exact query and bounds. A finite witness proves existence within the supplied model. It does not prove the adequacy of the English-to-model translation, or guarantee global implementability. Every solver result is conditional on the soundness of the encoding and backend.
+
+A human or an agent can suggest candidate witnesses, but neither can assign a checked verdict. The same versioned engine must be able to validate or reject the candidates. No model-provider call may be needed to check a frozen model.
+
 ## Two claims with different evidence
 
 **One model permits two outcomes.** A single set of constraints admits two behaviors for the same scenario. A checker can establish this by replaying both. We call the pair and its shared input a *witness*.
@@ -40,6 +48,10 @@ The [worked example](../examples/resume.md) uses the same log and checkpoint on 
 
 The first implementation can enumerate a small, finite domain. For each required input, collect the valid outputs and group them by observation. Two or more groups provide a witness. After an exhaustive search, one group means any modeled differences are immaterial to this observer. Zero groups need investigation.
 
+A symbolic backend can instead represent both behaviors as variables subject to the same rules and search directly for a satisfying assignment to the disagreement query. It must not require the agent to identify the problematic rule combination in advance. A satisfiable result yields a concrete pair to replay. An unsatisfiable result establishes absence of that disagreement only under the encoded constraints. An unknown result establishes neither. Check feasibility for required inputs separately: a model that admits no behaviors also admits no disagreeing pair. Where complete feasibility analysis is not supported, the overall coverage must remain incomplete, even if the disagreement query is unsatisfiable.
+
+For a fixed model, engine version and completed search, result classes and coverage must be reproducible without AI. Witness selection can vary across backends, so each accepted witness must replay independently. When resource limits interrupt a run, record what completed rather than claiming a deterministic clean verdict.
+
 To reduce noise, first prefer short histories, then fewer entities and smaller values, with a stable tie-break. Replay every reduction. Claim a smallest witness only if the search checked every smaller candidate under the stated ordering. Keep a larger witness if it explains a real caller's behavior more clearly.
 
 ## Reporting results
@@ -49,8 +61,8 @@ Record results per scenario and observation. A report can contain a checked exam
 | Result | Evidence required |
 | --- | --- |
 | `divergence` | Two valid, replayed behaviors in one model yield different observations |
-| `no_behavior` | A required input is admissible and exhaustive search finds no valid behavior in bounds |
-| `no_divergence` | At least one valid behavior exists and the complete bounded search finds only one observation class |
+| `no_behavior` | A required input is admissible and a completed exhaustive search or sound unsatisfiability check finds no valid behavior in bounds |
+| `no_divergence` | At least one valid behavior exists and a complete bounded search or sound solver check excludes differing observations |
 | `inconclusive` | The relevant check could not finish or its prerequisites failed |
 
 For competing readings, run each model separately. Use `reading_conflict` when the two sets of possible observations for the same input are nonempty and disjoint. Attach both translations. Proving disjointness requires exhausting those sets or an equivalent proof. Two sampled answers alone cannot establish it. When the sets overlap, report any verified difference in what each reading permits without implying that they must disagree.
