@@ -10,6 +10,25 @@ Positive results require concrete replayable witnesses. Negative results require
 
 A human or an agent can suggest candidate witnesses, but neither can assign a checked verdict. The same versioned engine must be able to validate or reject the candidates. No model-provider call may be needed to check a frozen model.
 
+## Four standard queries
+
+The initial backend is Z3, a satisfiability modulo theories (SMT) solver. Underspec must compile its own specification-analysis queries into solver formulas. The same declarative model is also executable by the small reference enumerator and independent witness evaluator.
+
+Let D(x) describe a required input, S(x,b) describe an allowed behavior for that input, and O(x,b) describe the consumer's observable outcome. The domains of x and b are explicit, finite and fixed for the first release; assumptions and bounds are part of the recorded scope. D must be independent of the existence of a valid behavior.
+
+| Analysis | Mathematical query or obligation | Meaning |
+| --- | --- | --- |
+| Consistency | exists x,b: D(x) and S(x,b) | At least one admitted input has a permitted behavior. An empty declared input domain is a scope failure, not a useful consistency result. |
+| Completeness (totality) | for all x: D(x) implies exists b: S(x,b) | No required input lacks a permitted behavior. This is additional to consistency. |
+| Underspecification | exists x,a,b: D(x) and S(x,a) and S(x,b) and O(x,a) != O(x,b) | One shared scenario has two valid, observably different outcomes. |
+| Clarification verification | Compare S_old and S_new over the same admitted input/behavior domain | Preserve required-input feasibility and approved behavior; exclude the rejected choice and detect unintended changes. |
+
+Use the nominated observation equivalence relation in place of inequality when appropriate. Completeness here refers to totality of the formal model over the declared inputs. It does not mean every relevant requirement in the prose has been captured.
+
+The consistency and pair queries are existential satisfiability problems. Checking completeness involves universal and existential quantification (equivalently, searching for an admitted input with no allowed behavior). Do not treat a single SAT result as proof of completeness. Initially enumerate every admitted input in the finite scope and ask Z3 whether a behavior exists for each. A completed UNSAT query for an admitted input identifies a coverage hole, or an inconsistency for that input. If some checks time out, totality remains inconclusive unless a specific missing behavior has already been established. More scalable elimination or quantified techniques may be evaluated when justified by the supported fragment.
+
+For clarification, normalizing old and new models to the same domains and observation semantics enables concrete cross-version queries. A narrowing edit should admit no behavior previously forbidden (there must be no admitted input and behavior permitted by S_new and forbidden by S_old), and should rule out the rejected decision class. Recheck totality of the original required domain; separately verify accepted examples and any approved general obligations. A change of input scope, observation semantics or intended freedoms requires an explicit new decision.
+
 ## Two claims with different evidence
 
 **One model permits two outcomes.** A single set of constraints admits two behaviors for the same scenario. A checker can establish this by replaying both. We call the pair and its shared input a *witness*.
@@ -48,11 +67,43 @@ The [worked example](../examples/resume.md) uses the same log and checkpoint on 
 
 The first implementation can enumerate a small, finite domain. For each required input, collect the valid outputs and group them by observation. Two or more groups provide a witness. After an exhaustive search, one group means any modeled differences are immaterial to this observer. Zero groups need investigation.
 
-A symbolic backend can instead represent both behaviors as variables subject to the same rules and search directly for a satisfying assignment to the disagreement query. It must not require the agent to identify the problematic rule combination in advance. A satisfiable result yields a concrete pair to replay. An unsatisfiable result establishes absence of that disagreement only under the encoded constraints. An unknown result establishes neither. Check feasibility for required inputs separately: a model that admits no behaviors also admits no disagreeing pair. Where complete feasibility analysis is not supported, the overall coverage must remain incomplete, even if the disagreement query is unsatisfiable.
+The Z3 backend will represent both behaviors as variables subject to the same rules and search directly for a satisfying assignment to the disagreement query. It must not require the agent to identify the problematic rule combination in advance. A satisfiable result yields a concrete pair to replay. An unsatisfiable result establishes absence of that disagreement only under the encoded constraints. An unknown result establishes neither. Check feasibility for required inputs separately: a model that admits no behaviors also admits no disagreeing pair. Where complete feasibility analysis is not supported, the overall coverage must remain incomplete, even if the disagreement query is unsatisfiable.
 
 For a fixed model, engine version and completed search, result classes and coverage must be reproducible without AI. Witness selection can vary across backends, so each accepted witness must replay independently. When resource limits interrupt a run, record what completed rather than claiming a deterministic clean verdict.
 
 To reduce noise, first prefer short histories, then fewer entities and smaller values, with a stable tie-break. Replay every reduction. Claim a smallest witness only if the search checked every smaller candidate under the stated ordering. Keep a larger witness if it explains a real caller's behavior more clearly.
+
+## Example: from constraints to a solver query
+
+For the [reconnect example](../examples/resume.md), fix the stored log to IDs 7 and 8, with values 5 and 2. Let c be the shared checkpoint in the finite domain {6, 7, 8}. Represent each ordered response by Boolean presence flags p7 and p8. With unique IDs and strict increasing order, each pair of flags corresponds to exactly one validly ordered candidate sequence.
+
+For each behavior copy p, enforce the modeled obligations:
+
+```text
+allowed(c, p):
+    for each stored ID i in {7, 8}:
+        i > c implies p[i]
+        i < c implies not p[i]
+
+observe(c, p):
+    sum of values already applied through c
+    + (if p[7] then 5 else 0)
+    + (if p[8] then 2 else 0)
+
+disagreement:
+    c in {6, 7, 8}
+    and allowed(c, a)
+    and allowed(c, b)
+    and observe(c, a) != observe(c, b)
+```
+
+This is illustrative query pseudocode for the intended compiler, not a shipped IR syntax. The independent replay checker reconstructs each ordered sequence and verifies the rules and total.
+
+A satisfiable assignment is c = 7, a = [8], b = [7, 8]. The consumer observes 7 and 12. The solver may also find c = 8 with [] and [8], producing 7 and 9. These are concrete outcomes permitted by the model, rather than examples chosen independently by two agents.
+
+The clarification adds the constraint that any present ID is strictly greater than c. Under these bounds, that makes the disagreement query unsatisfiable. A separate feasibility check for each checkpoint still succeeds. For a consumer that ignores duplicates, the observations also agree under the original rules even though response sequences differ. The observer determines whether that remaining variation is consequential.
+
+For temporal models, the pair query compares two legal traces with the same initial scenario and external inputs. Self-composition is an established approach to relational properties of executions; see [Verifying Hyperproperties With TLA](https://www.cs.cornell.edu/info/people/fbs/publications/hyper-2ieee.pdf). Underspec would need a correct paired-model construction, trace alignment and observation discipline. Stateful model checking is a later extension.
 
 ## Reporting results
 
@@ -60,6 +111,8 @@ Record results per scenario and observation. A report can contain a checked exam
 
 | Result | Evidence required |
 | --- | --- |
+| `consistent` | Some admitted input and permitted behavior replay successfully; does not establish totality |
+| `total` | Feasibility established for every required input within scope |
 | `divergence` | Two valid, replayed behaviors in one model yield different observations |
 | `no_behavior` | A required input is admissible and a completed exhaustive search or sound unsatisfiability check finds no valid behavior in bounds |
 | `no_divergence` | At least one valid behavior exists and a complete bounded search or sound solver check excludes differing observations |
@@ -69,7 +122,7 @@ For competing readings, run each model separately. Use `reading_conflict` when t
 
 An empty input domain, unsupported relevant clause, undefined observation, failed replay or exhausted budget cannot produce a clean result. A partial search can report a replayed witness with an explicit coverage warning. Lack of a behavior within a short trace bound might simply mean the trace needs to be longer. Avoid claiming contradictory requirements without isolating the conflicting rules and checking the assumptions.
 
-Every report lists the analyzed revision, excluded clauses, scope, bounds and completion status. An observation that never varies, even under a known meaningful change, warrants a review of the observer itself.
+Every report lists the analyzed revision and model digest, excluded clauses, scope, bounds, query identity, backend and encoding versions, solver status and completion status. A verified UNSAT result pertains to the encoded query and is conditional on the encoding and solver. Rerun the query or check a supported proof artifact to reproduce it; a replayed SAT witness cannot certify UNSAT. An observation that never varies, even under a known meaningful change, warrants a review of the observer itself.
 
 ## Checking a clarification
 
@@ -86,4 +139,4 @@ For checkpoint 7, forbidding the literal ID 7 on that request passes the first e
 
 ## Limits of the first model
 
-A single finite response is enough for boundary rules, ordering, tie-breaking and some policy choices. Claims about eventual delivery, arbitrary concurrency or unbounded histories need other methods. Report those obligations as uncovered. A future solver backend must preserve the same interpretation of inputs, observations and bounds and produce examples the replay checker can validate.
+A single finite response is enough for boundary rules, ordering, tie-breaking and some policy choices. Claims about eventual delivery, arbitrary concurrency or unbounded histories need other methods. Report those obligations as uncovered. The Z3 encoding and enumerator must preserve the same interpretation of inputs, observations and bounds and produce examples the replay checker can validate. A future TLA+ backend must explicitly extend those semantics to traces and report its own separate coverage.

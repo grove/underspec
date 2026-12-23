@@ -6,9 +6,9 @@ The project must demonstrate two things: trustworthy computational evidence with
 
 The experiment is intended to falsify the product hypothesis if the evidence warrants it. A coding agent can already call solvers and write tests. We need to demonstrate that a reusable, independently executable engine produces better results or substantially reduces the effort required to achieve them.
 
-## 1. Reproduce a decision without AI
+## 1. Implement the IR and reference checker
 
-Start with the [reconnect example](../examples/resume.md). Build the smallest local checker that can read a hand-authored finite model, enumerate responses, export the evidence and replay it independently. Keep the Python example as a reference for the expected results.
+Start with the [reconnect example](../examples/resume.md). Define a small typed, versioned intermediate representation (IR) and its concrete semantics. Build the local reference checker that can validate a hand-authored model, enumerate responses, export evidence and replay it independently. Implement the four standard analyses (consistency, completeness, underspecification and clarification verification) for tiny finite domains. Keep the Python example as a reference for the expected results.
 
 | Fixture | Expected result |
 | --- | --- |
@@ -16,7 +16,9 @@ Start with the [reconnect example](../examples/resume.md). Build the smallest lo
 | Same contract, subscriber ignores repeated IDs | Different responses, one observable total of 7 |
 | Only checkpoint 7 is protected | Checkpoint 8 still allows totals 7 and 9 |
 | Strictly greater than the checkpoint | Exactly one response for each of 6, 7 and 8 |
-| Require and forbid event 8 at checkpoint 7 | No valid behavior for that required input |
+| Require and forbid event 8 at checkpoint 7 | No valid behavior for that required input, even if other inputs are feasible |
+| Contradictory rules for all inputs | Consistency fails; lack of disagreements must not pass the review |
+| Original required domain with a missing response at one input | Totality fails independently of pair search |
 | Revised rule removes checkpoint 7 from the domain | Clarification fails because it drops the original case |
 | Candidate has a fabricated total or nonexistent event | Replay rejects the evidence |
 | Empty input domain, unsupported clause or interrupted search | Inconclusive coverage with a reason |
@@ -31,9 +33,13 @@ Add a third case with deliberately unspecified behavior, such as the order of ti
 
 **Exit condition.** The checker distinguishes variation within a single model, disagreement across readings and a caller depending on intentionally unspecified behavior. Each case has a negative control where a question would waste the reviewer's time.
 
-## 3. Demonstrate computational leverage
+## 3. Implement Z3 and demonstrate computational leverage
 
-Use the enumerator as an oracle for small cases and implement a symbolic backend for the supported fragment. Create synthetic families of interacting rules with known disagreements, known unique outcomes and inconsistent requirements. Vary the number of rules, inputs and possible responses. Withhold the triggering inputs from the search system.
+Use the enumerator as an oracle for small cases and implement the selected Z3 backend. Compile the same typed IR into solver expressions; generate standard queries from the model rather than accepting agent-authored executable checkers. Implement SAT witness decoding and independent replay, query-level UNSAT reporting, and UNKNOWN handling. Establish feasibility separately for every input in the initial finite scope. Reject unsupported model constructs visibly.
+
+Run differential tests over models and revisions generated from the supported IR. Include deliberately malformed models, bounded integers at their limits, collection lengths and padding, observer equivalence, an empty input domain, required inputs without outcomes, varied rule combinations and clarification regressions. Require agreement of completed result classes, and independently replay all witnesses. Check that proof of absence of divergent pairs cannot clear a non-total model. A replay mismatch or encoding discrepancy blocks the corresponding verified result.
+
+Create synthetic families of interacting rules with known disagreements, known unique outcomes and inconsistent requirements. Vary the number of rules, inputs and possible responses. Withhold the triggering inputs from the search system.
 
 Measure how many scenarios the engine covers, how long search and replay take, and where the resource limits intervene. Compare the symbolic results with exhaustive enumeration wherever that remains feasible. Retain larger cases with independently justified expected result classes, and require replay for every positive witness. Evaluate feasibility separately from absence of divergence.
 
@@ -41,7 +47,7 @@ Measure how many scenarios the engine covers, how long search and replay take, a
 
 ## 4. Introduce a coding agent
 
-Give the agent a Markdown spec and selected context. Ask it to extract obligations, cite exact passages, propose a consumer and identify assumptions. Check the resulting model against the hand-authored cases. Keep data, rules and observations inspectable.
+Give the agent a Markdown spec and selected context. Build the ambiguity-preserving specification compiler: ask the agent to extract obligations, cite exact passages, identify unsupported clauses, preserve unspecified choices, propose a consumer and label assumptions. Check the resulting IR against the hand-authored cases. Keep data, rules and observations inspectable. A provenance or translation review is separate from a successful Z3 check.
 
 Deliberately change one sentence at a time. Specify the boundary, change the meaning of the checkpoint or remove a consumer. Check that the proposal follows the edit. Record missed clauses, invented constraints, unjustified observations and incorrect authority assignments separately from search errors.
 
@@ -81,5 +87,7 @@ Report paired wins and losses. Keep abstentions in the denominator for historica
 Set the pilot thresholds before opening the held-out cases. A proposed initial bar is at least three more historical decisions recovered than the strong baseline, no increase in unnecessary interruptions on controls, and successful replay of every engine claim labeled checked. Require an offline recheck of accepted decisions on revised models and evidence that at least some gains are attributable to the engine. Review cost per useful decision with the teams that supplied the cases.
 
 An alternative explicitly preregistered success criterion could be equal discovery quality with materially lower time, cost or human effort and stronger reproducible evidence. Do not change the criteria after seeing the results.
+
+Only after the Z3-based engine and extraction workflow demonstrate incremental value should we invest in Alloy, TLA+ backends (Apalache or TLC) or more ambitious temporal analysis. Evaluate self-composition, observation alignment and replay independently for those extensions.
 
 This is a directional pilot, not a proof of market demand. If Underspec cannot deliver material incremental value over the strong agent baseline, do not expand it as a standalone product. Keep useful prompts, fixtures and solver recipes as a skill or library instead. If translation errors dominate, improve the model review step before increasing search power.

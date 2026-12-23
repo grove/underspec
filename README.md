@@ -44,6 +44,33 @@ This is a product requirement and a falsifiable hypothesis. If Underspec cannot 
 
 All verification claims remain conditional on the model, assumptions and scope. Deterministic search cannot establish whether the model faithfully captures every relevant requirement in natural language.
 
+## How mathematical verification works
+
+Underspec searches for two behaviors that both satisfy the same formalized specification but produce different observable results for an identical scenario. This is a relational verification problem, closely related to *self-composition* when comparing executions of a stateful system.
+
+```text
+exists input, behaviorA, behaviorB:
+    admissible(input)
+    and permitted(input, behaviorA)
+    and permitted(input, behaviorB)
+    and observe(input, behaviorA) != observe(input, behaviorB)
+```
+
+A solver can discover the input and both behaviors automatically. A checked witness demonstrates that the formalized rules allow a consequential difference. A completed negative result excludes that difference within the stated model and scope. Feasibility must be checked separately.
+
+The initial engine will use **[Z3](https://github.com/Z3Prover/z3)** for symbolic constraint solving and a small exhaustive enumerator as a reference implementation. Underspec will compile a shared declarative model into mathematical queries for:
+
+- **Consistency:** do the modeled rules permit any behavior?
+- **Completeness:** does every required scenario permit at least one behavior?
+- **Underspecification:** can the same scenario produce different relevant outcomes?
+- **Clarification verification:** do revised rules resolve the selected decision while preserving required inputs and intended behavior?
+
+The plan is to reuse established mathematics and solver implementations. Underspec itself must build the ambiguity-preserving specification compiler, the model format and its semantics, the generic query generator, the observation and consequence model, independent witness replay, and the clarification and evidence workflow.
+
+This is related to [Specular](https://github.com/specular-org/Specular), which applies model checking to discover violations of invariants in system code. Underspec applies mathematical analysis to the specification itself. Stateful analysis using TLA+ model checkers such as Apalache or TLC, and relational modeling with Alloy, are future directions, subject to demonstrated value.
+
+See the [engine architecture](docs/architecture.md) and [formal analysis semantics](docs/analysis.md) for details.
+
 **Status** · Design stage. There is no installable CLI yet. You can [run the worked example](examples/resume.md) with Python's standard library.
 
 ## Would you send event 7 again?

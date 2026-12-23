@@ -25,6 +25,16 @@ An agent may suggest a question before a model is available. Label it as an unve
 
 Human attention is the scarce resource. The product must improve the number of consequential decisions settled per unit of review effort, rather than simply generating more questions. We will test this against a strong agent baseline before investing in broader language support, additional backends or UI polish. If the engine adds no material value beyond a reusable skill, reconsider the standalone product.
 
+## The product layer around mathematical verification
+
+Start with Z3 for constraint solving, plus exhaustive enumeration as a reference. Existing solvers answer formal queries. Underspec must establish which queries to ask, how to represent an unresolved decision without inventing a rule, and which observable differences matter. See the [architecture](architecture.md#what-underspec-must-build).
+
+A central challenge is ambiguity-preserving compilation. An agent may read a sentence, infer a sensible default and encode it as though the author had specified it. That can eliminate the very ambiguity we are trying to discover.
+
+Require every modeled obligation to trace to an authoritative clause or an approved decision. Distinguish assumptions needed to make analysis possible from requirements imposed by the source. Where the text defines a range of allowed choices, keep the range open. Where interpretations differ, retain alternative models for review. Where the compiler cannot express a requirement, show it in coverage. An unmodeled clause must never be silently treated as absent from the real contract.
+
+The reviewer receives checked disagreements, not just solver assignments. Underspec must explain why they matter to a consumer, prioritize genuine decisions, propose clarifications and preserve accepted decisions as executable checks. No amount of solver performance establishes whether the model reflects the author's intent.
+
 ## What counts as evidence
 
 The reviewer selects the spec and any other sources that define the contract. A review can start with a single Markdown file before any implementation exists.
@@ -88,5 +98,7 @@ The question is which amount the percentage applies to. If the agent wrote two s
 - [GitHub Spec Kit’s clarification workflow](https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md) asks focused questions and writes the answers back into the spec.
 - [Distinguishing inputs](https://www.microsoft.com/en-us/research/podcast/program-synthesis-and-the-art-of-programming-by-intent-with-dr-sumit-gulwani/) expose disagreements between candidate programs that already match the examples.
 - [IronSpec](https://www.usenix.org/conference/osdi24/presentation/goldweber) applies testing techniques to formal specifications themselves.
+- [Specular](https://github.com/specular-org/Specular) applies TLA+ model checking to discover violations of correctness guarantees in system code.
+- [Verifying Hyperproperties With TLA](https://www.cs.cornell.edu/info/people/fbs/publications/hyper-2ieee.pdf) describes mathematical techniques including self-composition for comparing multiple executions.
 
 Underspec combines these ideas around a question we can [evaluate](evaluation.md). Does showing the consequence for a specific caller, then replaying the decision against future revisions, help maintainers settle more real questions with less review effort?
