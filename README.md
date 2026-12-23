@@ -1,10 +1,26 @@
 # Underspec
 
-**Find the decisions your spec leaves to the implementer.**
+**Find the gaps in your specification before they become bugs in your software.**
 
-A coding agent can write a feature and a passing test suite around the same mistaken assumption. How do you catch it before either gets written?
+Underspec aims to make software specifications precise, consistent and sufficiently complete for their intended purpose, before humans or AI agents implement them.
 
-Underspec is a proposed review tool for spec-driven development. Its job is to find a concrete input where two behaviors fit the written rules, show who would see a different result and turn that difference into a question for the spec author.
+In specification-driven development, the specification is the source of truth. As coding agents take on more implementation work, an ambiguous or incomplete specification can lead to software that passes every test yet behaves differently from what its authors intended.
+
+Underspec asks a fundamental question:
+
+> If two competent engineers or AI agents independently implemented this specification, where could they produce materially different behavior while both satisfying the requirements?
+
+## What Underspec aims to do
+
+- **Discover** missing requirements, ambiguities and contradictions.
+- **Demonstrate** their consequences with concrete, reproducible examples.
+- **Resolve** consequential uncertainty by asking targeted questions of the specification's authors.
+- **Verify** that clarifications preserve intended behavior and rule out unwanted alternatives.
+- **Preserve** resolved decisions as executable checks that can be rerun as the specification evolves.
+
+Underspec combines AI-assisted interpretation of specifications with deterministic analysis engines. Agents propose models and identify relevant consequences. The engines search for disagreements and check the evidence against those models. Authors decide what the software should do.
+
+The aim is to make specification verification a routine part of software development, alongside testing and static analysis. A good specification settles the decisions that matter while leaving room for legitimate implementation choices.
 
 **Status** · Design stage. There is no installable CLI yet. You can [run the worked example](examples/resume.md) with Python's standard library.
 
