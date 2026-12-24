@@ -16,6 +16,14 @@ No per-review, agent-generated executable checker belongs in the path that gives
 
 This requirement is independent of which language, solver or agent provider we choose. A workflow that only prompts an agent to review a spec and generate a report could be a useful skill; the core we intend to build independently checks formalized requirements.
 
+## Agent-native delivery
+
+Use Python for the initial standalone package and local CLI, with the `z3-solver` Python binding for Z3. Keep the dependency set narrow: a typed JSON schema (Pydantic is a candidate, not a requirement), pytest for fixtures and Hypothesis for generated finite-model differential tests. Use the standard library for deterministic JSON serialization, hashing, CLI plumbing and the reference evaluator wherever practical. Pin and record engine, schema and solver versions. Do not introduce a language-model SDK, vector database, MCP server, custom solver, additional backends or a new specification programming language for the MVP.
+
+Ship the review methodology as a repository-hosted agent skill alongside the package. The skill is a client, not a dependency of the checker. Use the same workflow in a baseline mode where the agent is free to write its own analysis and call Z3 directly; in the engine-assisted mode, prefer the local CLI and consume its structured output. Make Markdown presentation a rendering of the checked artifact, not a second source of verdicts. The skill cannot grant a checked result, reinterpret an approved decision or authorize a specification edit.
+
+The runnable milestone sequence and candidate package layout are in the [implementation roadmap](implementation.md). Define the first version of the IR with the reference evaluator and examples, not a speculative general-purpose DSL.
+
 ## Engine selection
 
 **Z3 is the selected symbolic solver backend for the first release.** It supports satisfiability queries over logical formulas and theories such as integers and booleans. We will use its ability to find assignments satisfying constraints to search for missing decisions. Underspec owns the meaning of the queries, the scope of the model and the interpretation of results.
@@ -158,7 +166,7 @@ underspec recheck review.json --model revised.model.json --decision decision.jso
 - `replay` validates saved evidence offline. If the source on disk has changed, distinguish a successful historical replay from evidence for the current revision.
 - `recheck` compares the revision with the owner decision. Report changed scope, unresolved cases and newly introduced disagreements separately.
 
-A later `underspec review spec.md` would propose a model from prose and selected repository context. Show extracted rules and omitted clauses before someone relies on the result. An unreviewed translation stays labeled as such, even when replay succeeds.
+For the initial agent workflow, the skill reads the Markdown specification and proposes the JSON model; the CLI never needs an LLM. An integrated `underspec review spec.md` command is unnecessary until the client workflow has proven its value. Show extracted rules and omitted clauses before someone relies on the result. An unreviewed translation stays labeled as such, even when replay succeeds.
 
 ## Repository integration
 
