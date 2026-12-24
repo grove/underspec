@@ -19,3 +19,15 @@ _Avoid_: Domain, category
 **Totality**:
 The property that every input in a declared domain has at least one allowed behavior under the **Formal Model**.
 _Avoid_: Completeness (which describes prose thoroughness rather than input coverage)
+
+**Competing Reading**:
+One of two or more distinct, explicit interpretations of an ambiguous clause in a **Specification**, tracked separately from both declared inputs and allowed implementation freedom.
+_Avoid_: Alternative assumption, variant, hack parameter
+
+**Observer**:
+A named consumer viewpoint that projects an input and a behavior into the outcome a consumer can actually distinguish under a **Formal Model**.
+_Avoid_: Projection, view, assertion
+
+**Witness**:
+A concrete input (and corresponding behavior or pair of behaviors) produced as independently checkable evidence of a finding under a **Formal Model**.
+_Avoid_: Example (when referring to unverified prose illustrations), model dump
