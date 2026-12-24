@@ -6,6 +6,16 @@ The project must demonstrate two things: trustworthy computational evidence with
 
 The experiment is intended to falsify the product hypothesis if the evidence warrants it. A coding agent can already call solvers and write tests. We need to demonstrate that a reusable, independently executable engine produces better results or substantially reduces the effort required to achieve them.
 
+## 0. Establish the agent-skill baseline
+
+Before a general engine is built, write a small, provider-independent specification-review skill. Use the review method and authority/source rules in [product design](product.md), and the formal questions in [analysis](analysis.md). An agent equipped with the skill must be allowed to construct and execute its own analyses, including Z3 or exhaustive search. Do not make the baseline wait for or depend on the Underspec CLI.
+
+On the reconnect example, the pricing/order-of-operations example and an intentional-variation control, capture the agent's candidate questions, clauses, assumptions, observables, analysis scripts (if any), missed cases and cost. Include an independently authored reference interpretation and negative control. Record what the agent repeatedly implements or gets wrong; use those observations to prioritize the engine rather than broadening the IR preemptively. These are development cases only, not final evaluation results.
+
+**Exit condition.** The baseline skill is documented and usable by a coding agent with ordinary tools. Its methodology asks for competing permitted outcomes, separate feasibility checks, clarification rechecks, and explicit limits. Fix its version before comparative runs. The engine-assisted variant must use the same review instructions plus access to the CLI; improvements to the methodology itself are made available to both variants.
+
+Proceed through the ordered [implementation roadmap](implementation.md), evaluating the reference engine and the Z3 backend separately from the model translation.
+
 ## 1. Implement the IR and reference checker
 
 Start with the [reconnect example](../examples/resume.md). Define a small typed, versioned intermediate representation (IR) and its concrete semantics. Build the local reference checker that can validate a hand-authored model, enumerate responses, export evidence and replay it independently. Implement the four standard analyses (consistency, completeness, underspecification and clarification verification) for tiny finite domains. Keep the Python example as a reference for the expected results.
@@ -59,7 +69,7 @@ Use a small, held-out pilot before expanding to more engines. The following numb
 
 1. Collect 20 historical spec snapshots taken before a maintainer clarified a consequential behavior. Pair them with 20 controls covering explicit rules, intentional freedom, inconsistent rules and insufficient evidence. Keep development examples out of the pilot.
 2. Hide subsequent discussions, fixes and tests. Freeze the accessible context at each snapshot. Keep related revisions in the same split. Record the original decision and acceptable alternate phrasings before either system runs.
-3. Compare the same capable agent in two conditions: with a carefully developed specification-review skill and ordinary engineering tools (including the ability to generate and execute its own analyses and call available solvers), and with that skill plus Underspec. Give both the same source material, time and model budget. Ask both for concrete cases, consequences and at most three questions. Record total compute, human setup and reviewer effort. Do not compare against an intentionally weak prompt or deny the baseline tools it could normally use.
+3. Compare the same capable agent in at least two primary conditions: with the fixed specification-review skill and ordinary engineering tools (including the ability to generate and execute its own analyses and call available solvers), and with the identical skill plus Underspec. Optionally include an ordinary agent without the skill to measure the methodology itself, and a replay condition with accepted decisions from a prior revision to measure the persistent-artifact advantage. Keep these contrasts separate: gains from the skill alone are not evidence for the engine. Give paired primary conditions the same source material, time and model budget. Ask both for concrete cases, consequences and at most three questions. Record total compute, human setup and reviewer effort. Do not compare against an intentionally weak prompt or deny the baseline tools it could normally use.
 4. Shuffle and anonymize the reports. Have two reviewers independently mark useful decisions, redundant questions, false alarms and missed context. Resolve disagreements with a maintainer. A valid new question can be useful even when it was absent from the historical discussion.
 5. Apply each accepted clarification. Check whether the intended outcome remains possible, the unwanted alternative disappears and neighboring cases still work. For accepted variation, check that the allowed alternatives remain possible.
 

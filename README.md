@@ -20,7 +20,9 @@ Underspec asks a fundamental question:
 
 Underspec combines AI-assisted interpretation of specifications with deterministic analysis engines. Agents propose models and identify relevant consequences. The engines search for disagreements and check the evidence against those models. Authors decide what the software should do.
 
-The aim is to make specification verification a routine part of software development, alongside testing and static analysis. A good specification settles the decisions that matter while leaving room for legitimate implementation choices.
+The aim is to make specification verification a routine part of agentic software development, alongside testing and static analysis. A good specification settles the decisions that matter while leaving room for legitimate implementation choices.
+
+The first product is a **local specification-review tool for coding agents**, used before implementation begins. An agent skill teaches the review methodology and can work without Underspec; the engine adds systematic, bounded analysis, replay and revision checks. Neither the skill nor the engine gets to settle the author's intent.
 
 ## Why not just use a coding agent?
 
@@ -119,7 +121,8 @@ The checker must independently validate any proposed disagreement and recheck ap
 | [Product design](docs/product.md) | Who gets asked, which decisions matter and what gets committed |
 | [Analysis](docs/analysis.md) | How to check a disagreement and verify a clarification |
 | [Architecture](docs/architecture.md) | Agent and checker responsibilities, proposed CLI and replay format |
-| [Build and evaluation plan](docs/evaluation.md) | First milestones and a comparison with a coding agent alone |
+| [Implementation roadmap](docs/implementation.md) | Ordered work packages, first runnable slice and acceptance gates |
+| [Build and evaluation plan](docs/evaluation.md) | Computational validation and a comparison with a coding agent alone |
 
 ## Contributing
 

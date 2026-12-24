@@ -8,7 +8,17 @@ A maintainer opens a pull request changing a contract. A coding agent will imple
 
 The unit of review is a decision. Ten examples exposing the same missing boundary rule should lead to one question. If the author answers it, the next reviewer should be able to see exactly what changed and why.
 
-The first users are maintainers of APIs, event streams and small state machines. A good starting case fits one operation, a short history and an outcome a reviewer can describe in a sentence. Questions about taste, architecture or the quality of prose fall outside this scope.
+The immediate user is a coding agent preparing to implement a Markdown specification. The human user is the specification author or maintainer responsible for the decisions. API contracts, event-stream boundaries and bounded business rules (pricing, eligibility, tie-breaking) are the initial target. A good starting case fits one operation, a short history and an outcome a reviewer can describe in a sentence. Questions about taste, architecture or the quality of prose fall outside this scope.
+
+### Default workflow before implementation
+
+1. The agent invokes a reusable specification-review skill on selected source files. Identify authoritative obligations, missing decisions, intended freedoms and relevant observers; label assumptions and unsupported clauses.
+2. The agent proposes a declarative model for the supported clauses. Do not encode an inferred default merely to make the model deterministic. Show what the model covers; a human can correct or approve the translation.
+3. The agent invokes the local engine to search for permitted disagreements and missing behaviors. Use the engine's JSON evidence to explain the consequences and group them into at most three material questions. Agent-only findings are hypotheses, not checked findings.
+4. The owner selects a rule, accepts variation, corrects the model or defers. The agent proposes a prose clarification and an acceptance example, then rechecks the original scope. Keep the evidence and approved decision with the specification.
+5. Begin implementation when the owner accepts the remaining uncertainty. On later revisions, rerun the frozen decisions locally or in CI; a changed source digest requires model review, not a fresh implicit interpretation.
+
+The skill is useful even when the engine cannot model a clause. It must remain usable with ordinary coding tools and direct solver calls, both as a practical fallback and as the strong comparison baseline. The initial distribution is a repository-hosted skill and Python CLI, not a new agent, hosted service, IDE extension or UI.
 
 ## Why this warrants a tool
 
