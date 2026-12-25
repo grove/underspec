@@ -157,7 +157,7 @@ def build_check_summary(result: CheckResult, *, bundle_path: str | None = None) 
     payload: dict[str, Any] = {
         "schema_version": RESULT_SCHEMA_VERSION,
         "tool_version": __version__,
-        "command": "check",
+        "command": result.command,
         "status": result.status,
         "exit_code": result.exit_code,
         "model_id": result.model.id,
@@ -174,6 +174,8 @@ def build_check_summary(result: CheckResult, *, bundle_path: str | None = None) 
     }
     if result.warnings:
         payload["warnings"] = [w.to_dict() for w in result.warnings]
+    if result.decisions_freshness is not None:
+        payload["decisions_freshness"] = result.decisions_freshness.to_dict()
     return payload
 
 
@@ -321,6 +323,8 @@ def write_evidence_bundle(result: CheckResult, out_dir: Path) -> dict[str, Any]:
     # Save all unique standalone witnesses (including sanity witnesses).
     saved_wids: dict[str, str] = {}
     for w in (*result.sanity_witnesses, *result.witnesses):
+        if w.get("schema_version") != "underspec.witness/v1":
+            continue
         wid = w["witness_id"]
         if wid in saved_wids:
             continue
