@@ -337,7 +337,11 @@ def test_check_competing_readings_splitting_witness_and_profile_cap(tmp_path: Pa
     # Pin via --decisions file (no silent pinning!).
     dec_path = _write_json(
         tmp_path / "decisions.json",
-        {"schema_version": "underspec.decisions/v1", "pinned_readings": {"CR_len": "allow_empty"}},
+        {
+            "schema_version": "underspec.decisions/v1",
+            "model_id": "resume-v2",
+            "pinned_readings": {"CR_len": "allow_empty"},
+        },
     )
     proc_pin = _run_cli("check", str(model_path), "--decisions", str(dec_path))
     assert proc_pin.returncode == 0

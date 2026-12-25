@@ -9,9 +9,17 @@ from pathlib import Path
 from typing import Any
 
 from underspec import WITNESS_SCHEMA_VERSION
+from underspec.decisions import (
+    DecisionsFreshness,
+    DecisionsLedger,
+    evaluate_decisions_freshness,
+)
 from underspec.drift import DriftReport, check_prose_drift
 from underspec.errors import Diagnostic, UnderspecError
 from underspec.evaluate import (
+    eval_behavior_failures,
+    eval_domain_ok,
+    load_witness_file,
     matching_permitted_variations,
     parse_var_record,
     replay_witness,
@@ -19,7 +27,18 @@ from underspec.evaluate import (
 from underspec.model import CompetingGroup, FormalModel, Observer
 from underspec.smt import SmtContext, SmtLoweringError
 from underspec.solver import SolverConfig, SolverSession
-from underspec.typesys import RecordType, TypeDef, canonical_json, sha256_json
+from underspec.typesys import (
+    BoolType,
+    EnumType,
+    IntType,
+    OptionalType,
+    RecordType,
+    SeqType,
+    SetType,
+    TypeDef,
+    canonical_json,
+    sha256_json,
+)
 
 # Tier thresholds for 3-tier totality solving (ADR-0002).
 TIER1_DOMAIN_CAP = 64
@@ -120,6 +139,8 @@ class CheckResult:
     z3_version: str
     cvc5_version: str | None
     solver_params: dict[str, Any]
+    command: str = "check"
+    decisions_freshness: DecisionsFreshness | None = None
 
     @property
     def has_actionable_findings(self) -> bool:
@@ -275,16 +296,34 @@ def run_check(
     config: SolverConfig,
     cli_pins: dict[str, str] | None = None,
     decision_pins: dict[str, str] | None = None,
+    decisions_ledger: DecisionsLedger | None = None,
     skip_source_check: bool = False,
     model_dir: Path | None = None,
     out_dir: Path | None = None,
 ) -> CheckResult:
     """Run primitives 1-5 against `model` with deterministic Z3 defaults."""
-    merged_pins = dict(decision_pins or {})
+    merged_pins = dict(decisions_ledger.pinned_readings if decisions_ledger else {})
+    merged_pins.update(decision_pins or {})
     merged_pins.update(cli_pins or {})
     profiles, total_profiles = expand_profiles(model, merged_pins)
 
-    drift = DriftReport() if skip_source_check else check_prose_drift(model, base_dir=model_dir)
+    expected_src_sha = (
+        decisions_ledger.trust_gate.source_file_sha256
+        if (decisions_ledger is not None and decisions_ledger.trust_gate is not None)
+        else None
+    )
+    drift = (
+        DriftReport()
+        if skip_source_check
+        else check_prose_drift(
+            model, base_dir=model_dir, expected_source_file_sha256=expected_src_sha
+        )
+    )
+    freshness = (
+        evaluate_decisions_freshness(model, decisions_ledger, drift)
+        if decisions_ledger is not None
+        else None
+    )
 
     warnings: list[Diagnostic] = list(drift.warnings)
     incomplete_reasons: set[str] = set(drift.incomplete_reasons)
@@ -394,6 +433,8 @@ def run_check(
         z3_version=session.z3_version,
         cvc5_version=session.cvc5_version,
         solver_params=config.to_metadata(),
+        command="check",
+        decisions_freshness=freshness,
     )
 
 
@@ -1277,3 +1318,410 @@ def _assert_replay_ok(model: FormalModel, witness: dict[str, Any]) -> None:
         raise RuntimeError(
             f"internal replay gate failed for {witness['witness_id']}: {outcome.message}"
         )
+
+
+# ---------------------------------------------------------------------------
+# Primitive 6: Revision / narrowing verification (`recheck`)
+# ---------------------------------------------------------------------------
+
+
+def _types_structurally_match(a: TypeDef, b: TypeDef) -> bool:
+    if isinstance(a, BoolType) and isinstance(b, BoolType):
+        return True
+    if isinstance(a, IntType) and isinstance(b, IntType):
+        return a.values == b.values and a.min_val == b.min_val and a.max_val == b.max_val
+    if isinstance(a, EnumType) and isinstance(b, EnumType):
+        return a.values == b.values
+    if isinstance(a, OptionalType) and isinstance(b, OptionalType):
+        return _types_structurally_match(a.of, b.of)
+    if isinstance(a, RecordType) and isinstance(b, RecordType):
+        if [k for k, _ in a.fields] != [k for k, _ in b.fields]:
+            return False
+        return all(
+            _types_structurally_match(va, vb)
+            for (_, va), (_, vb) in zip(a.fields, b.fields, strict=True)
+        )
+    if isinstance(a, SetType) and isinstance(b, SetType):
+        return a.max_len == b.max_len and _types_structurally_match(a.of, b.of)
+    if isinstance(a, SeqType) and isinstance(b, SeqType):
+        return a.max_len == b.max_len and _types_structurally_match(a.of, b.of)
+    return False
+
+
+def _validate_recheck_domains(baseline: FormalModel, revised: FormalModel) -> None:
+    diags: list[Diagnostic] = []
+    if set(baseline.inputs.keys()) != set(revised.inputs.keys()):
+        diags.append(
+            Diagnostic(
+                "incompatible_domains",
+                "$.inputs",
+                f"baseline inputs {sorted(baseline.inputs)} != revised inputs "
+                f"{sorted(revised.inputs)}",
+            )
+        )
+    else:
+        for k in sorted(baseline.inputs):
+            if not _types_structurally_match(baseline.inputs[k], revised.inputs[k]):
+                diags.append(
+                    Diagnostic(
+                        "incompatible_domains",
+                        f"$.inputs.{k}",
+                        f"input {k!r} type changed between baseline and revised model",
+                    )
+                )
+    if set(baseline.behavior.keys()) != set(revised.behavior.keys()):
+        diags.append(
+            Diagnostic(
+                "incompatible_domains",
+                "$.behavior",
+                f"baseline behavior {sorted(baseline.behavior)} != revised behavior "
+                f"{sorted(revised.behavior)}",
+            )
+        )
+    else:
+        for k in sorted(baseline.behavior):
+            if not _types_structurally_match(baseline.behavior[k], revised.behavior[k]):
+                diags.append(
+                    Diagnostic(
+                        "incompatible_domains",
+                        f"$.behavior.{k}",
+                        f"behavior {k!r} type changed between baseline and revised model",
+                    )
+                )
+    if diags:
+        raise UnderspecError(diags)
+
+
+def _validate_recheck_pins(
+    baseline: FormalModel,
+    revised: FormalModel,
+    baseline_pins: dict[str, str],
+    revised_pins: dict[str, str],
+) -> None:
+    validate_pins_against_model(baseline, baseline_pins)
+    validate_pins_against_model(revised, revised_pins)
+    base_groups = {g.id for g in baseline.competing_readings}
+    rev_groups = {g.id for g in revised.competing_readings}
+    diags: list[Diagnostic] = []
+
+    for gid in sorted(base_groups & rev_groups):
+        in_b = gid in baseline_pins
+        in_r = gid in revised_pins
+        if in_b != in_r:
+            diags.append(
+                Diagnostic(
+                    "unpinned_comparison",
+                    "--baseline-reading",
+                    f"group {gid!r} must be pinned on both baseline and revised (or neither)",
+                )
+            )
+        elif in_b and baseline_pins[gid] != revised_pins[gid]:
+            diags.append(
+                Diagnostic(
+                    "mismatched_reading_pin",
+                    "--reading",
+                    f"mismatched pins for {gid!r}: baseline={baseline_pins[gid]!r} "
+                    f"vs revised={revised_pins[gid]!r}",
+                )
+            )
+
+    for gid in sorted(base_groups - rev_groups):
+        if gid not in baseline_pins:
+            diags.append(
+                Diagnostic(
+                    "unpinned_open_vs_resolved",
+                    "--baseline-reading",
+                    f"open baseline group {gid!r} was resolved in revised model; "
+                    f"pass --baseline-reading {gid}=<reading>",
+                )
+            )
+
+    for gid in sorted(rev_groups - base_groups):
+        if gid not in revised_pins:
+            diags.append(
+                Diagnostic(
+                    "unpinned_open_vs_resolved",
+                    "--reading",
+                    f"new competing group {gid!r} in revised model must be pinned via --reading",
+                )
+            )
+
+    if diags:
+        raise UnderspecError(diags)
+
+
+def _rebase_nominal_ids(ast: Any, mapping: dict[str, str]) -> Any:
+    """Map baseline nominal_ids onto revised model's nominal_ids for single-solver comparison."""
+    if isinstance(ast, dict):
+        out: dict[str, Any] = {}
+        for k, v in ast.items():
+            if k == "nominal_id" and isinstance(v, str) and v in mapping:
+                out[k] = mapping[v]
+            else:
+                out[k] = _rebase_nominal_ids(v, mapping)
+        return out
+    if isinstance(ast, list):
+        return [_rebase_nominal_ids(item, mapping) for item in ast]
+    return ast
+
+
+def _build_nominal_id_map(baseline: FormalModel, revised: FormalModel) -> dict[str, str]:
+    mapping: dict[str, str] = {}
+
+    def walk(bt: TypeDef, rt: TypeDef) -> None:
+        if isinstance(bt, EnumType) and isinstance(rt, EnumType):
+            mapping[bt.nominal_id] = rt.nominal_id
+        elif isinstance(bt, RecordType) and isinstance(rt, RecordType):
+            if bt.nominal_id is not None and rt.nominal_id is not None:
+                mapping[bt.nominal_id] = rt.nominal_id
+            for (_, bf), (_, rf) in zip(bt.fields, rt.fields, strict=True):
+                walk(bf, rf)
+        elif (isinstance(bt, OptionalType) and isinstance(rt, OptionalType)) or (
+            isinstance(bt, (SetType, SeqType)) and isinstance(rt, (SetType, SeqType))
+        ):
+            walk(bt.of, rt.of)
+
+    for k in baseline.inputs:
+        walk(baseline.inputs[k], revised.inputs[k])
+    for k in baseline.behavior:
+        walk(baseline.behavior[k], revised.behavior[k])
+    return mapping
+
+
+def run_recheck(
+    baseline: FormalModel,
+    revised: FormalModel,
+    *,
+    config: SolverConfig,
+    baseline_pins: dict[str, str] | None = None,
+    revised_pins: dict[str, str] | None = None,
+    decisions_ledger: DecisionsLedger | None = None,
+    decisions_dir: Path | None = None,
+    skip_source_check: bool = False,
+    revised_dir: Path | None = None,
+    out_dir: Path | None = None,
+) -> CheckResult:
+    """Run primitive 6 (`recheck`): domain preservation, narrowing check, revised check."""
+    b_pins = dict(baseline_pins or {})
+    r_pins = dict(decisions_ledger.pinned_readings if decisions_ledger else {})
+    r_pins.update(revised_pins or {})
+
+    _validate_recheck_domains(baseline, revised)
+    _validate_recheck_pins(baseline, revised, b_pins, r_pins)
+
+    # Run primitives 1-5 on revised model first (catches weak fixes, totality holes, drift).
+    rev_check = run_check(
+        revised,
+        config=config,
+        cli_pins=r_pins,
+        decisions_ledger=decisions_ledger,
+        skip_source_check=skip_source_check,
+        model_dir=revised_dir,
+        out_dir=out_dir,
+    )
+
+    smt_dir = (out_dir / "smt") if (out_dir is not None and config.keep_smt) else None
+    session = SolverSession(config, smt_dir=smt_dir)
+    nom_map = _build_nominal_id_map(baseline, revised)
+
+    findings: list[FindingGroup] = list(rev_check.findings)
+    witnesses: list[dict[str, Any]] = list(rev_check.witnesses)
+    inc_reasons: set[str] = set(rev_check.incomplete_reasons)
+    warnings: list[Diagnostic] = list(rev_check.warnings)
+    w_counter = len(witnesses) + len(rev_check.sanity_witnesses)
+
+    def next_wid() -> str:
+        nonlocal w_counter
+        w_counter += 1
+        return f"w_{w_counter:03d}"
+
+    try:
+        ctx = SmtContext(revised)
+        x_env: dict[str, tuple[Any, TypeDef]] = {"x": ("x", ctx.x_type)}
+        xb_env: dict[str, tuple[Any, TypeDef]] = {"x": ("x", ctx.x_type), "b": ("b", ctx.b_type)}
+        x_invs = ctx.type_invariant("x", ctx.x_type)
+        b_invs = ctx.type_invariant("b", ctx.b_type)
+
+        d_old_exprs = [
+            _lower_str(ctx, _rebase_nominal_ids(c.ast, nom_map), x_env)
+            for c in baseline.domain_constraints
+        ]
+        d_new_exprs = [_lower_str(ctx, c.ast, x_env) for c in revised.domain_constraints]
+
+        s_old_exprs = [
+            _lower_str(ctx, _rebase_nominal_ids(c.ast, nom_map), xb_env)
+            for c in (*baseline.assumptions, *baseline.obligations)
+        ]
+        for grp in baseline.competing_readings:
+            if grp.id in b_pins:
+                rd = next(r for r in grp.readings if r.id == b_pins[grp.id])
+                s_old_exprs.append(_lower_str(ctx, _rebase_nominal_ids(rd.ast, nom_map), xb_env))
+
+        s_new_exprs = [
+            _lower_str(ctx, c.ast, xb_env) for c in (*revised.assumptions, *revised.obligations)
+        ]
+        for grp in revised.competing_readings:
+            if grp.id in r_pins:
+                rd = next(r for r in grp.readings if r.id == r_pins[grp.id])
+                s_new_exprs.append(_lower_str(ctx, rd.ast, xb_env))
+
+        d_old_conj = _conj(d_old_exprs)
+        d_new_conj = _conj(d_new_exprs)
+        s_old_conj = _conj(s_old_exprs)
+        s_new_conj = _conj(s_new_exprs)
+
+        # Query A: Domain preservation (∃x: D_old(x) ∧ ¬D_new(x)).
+        dom_smt = ctx.build_script(
+            const_decls=[("x", ctx.x_sort)],
+            assertions=[*x_invs, d_old_conj, f"(not {d_new_conj})"],
+        )
+        dom_res = session.check_smt("recheck_domain_preservation", dom_smt)
+        if dom_res.status == "unknown":
+            inc_reasons.add(dom_res.reason or "solver_unknown")
+        elif dom_res.status == "sat":
+            dx = ctx.decode_z3_var(dom_res.model, "x", revised.inputs, "root.x")
+            dx_val = parse_var_record(dx, revised.inputs, "$.input", "root.x")
+            assert not eval_domain_ok(baseline, dx_val)
+            assert eval_domain_ok(revised, dx_val)
+            rw = {
+                "schema_version": WITNESS_SCHEMA_VERSION,
+                "witness_id": next_wid(),
+                "model_ast_digest": revised.model_ast_digest,
+                "reading_pin": dict(r_pins),
+                "kind": "regression",
+                "input": dx,
+                "behavior": None,
+                "expected_verdict": "regression",
+            }
+            witnesses.append(rw)
+            findings.append(
+                FindingGroup(
+                    group_id="recheck_domain_shrunk",
+                    kind="regression",
+                    observer_id=None,
+                    permitted=False,
+                    permitted_by=(),
+                    total_count=1,
+                    count_is_exact=False,
+                    blame_core=(),
+                    witnesses=(rw,),
+                    reading_profile=dict(r_pins),
+                )
+            )
+
+        # Query B: Introduced behaviors (∃x, b: D_old(x) ∧ S_new(x, b) ∧ ¬S_old(x, b)).
+        # Only run when both sides have pinned all competing readings (single profile comparison).
+        base_unpinned = any(g.id not in b_pins for g in baseline.competing_readings)
+        rev_unpinned = any(g.id not in r_pins for g in revised.competing_readings)
+        if not base_unpinned and not rev_unpinned:
+            narrow_smt = ctx.build_script(
+                const_decls=[("x", ctx.x_sort), ("b", ctx.b_sort)],
+                assertions=[*x_invs, *b_invs, d_old_conj, s_new_conj, f"(not {s_old_conj})"],
+            )
+            narrow_res = session.check_smt("recheck_narrowing", narrow_smt)
+            if narrow_res.status == "unknown":
+                inc_reasons.add(narrow_res.reason or "solver_unknown")
+            elif narrow_res.status == "sat":
+                nx = ctx.decode_z3_var(narrow_res.model, "x", revised.inputs, "root.x")
+                nb = ctx.decode_z3_var(narrow_res.model, "b", revised.behavior, "root.b")
+                nx_val = parse_var_record(nx, revised.inputs, "$.input", "root.x")
+                nb_val = parse_var_record(nb, revised.behavior, "$.behavior", "root.b")
+                assert not eval_behavior_failures(revised, nx_val, nb_val, r_pins)
+                assert eval_behavior_failures(baseline, nx_val, nb_val, b_pins)
+                nw = {
+                    "schema_version": WITNESS_SCHEMA_VERSION,
+                    "witness_id": next_wid(),
+                    "model_ast_digest": revised.model_ast_digest,
+                    "reading_pin": dict(r_pins),
+                    "kind": "regression",
+                    "input": nx,
+                    "behavior": nb,
+                    "expected_verdict": "regression",
+                }
+                _assert_replay_ok(revised, nw)
+                witnesses.append(nw)
+                findings.append(
+                    FindingGroup(
+                        group_id="recheck_introduced_behavior",
+                        kind="regression",
+                        observer_id=None,
+                        permitted=False,
+                        permitted_by=(),
+                        total_count=1,
+                        count_is_exact=False,
+                        blame_core=(),
+                        witnesses=(nw,),
+                        reading_profile=dict(r_pins),
+                    )
+                )
+    except SmtLoweringError as exc:
+        inc_reasons.add(exc.reason)
+
+    # Query D: Replay curated regression_witnesses[] from decisions.json.
+    if decisions_ledger is not None and decisions_ledger.regression_witnesses:
+        root_dir = decisions_dir if decisions_dir is not None else Path.cwd()
+        for ref in decisions_ledger.regression_witnesses:
+            wpath = Path(ref.file)
+            if not wpath.is_absolute():
+                wpath = root_dir / wpath
+            raw_w = load_witness_file(wpath)
+            outcome = replay_witness(
+                revised, raw_w, allow_digest_mismatch=True, source_file=str(wpath)
+            )
+            if not outcome.ok:
+                findings.append(
+                    FindingGroup(
+                        group_id=f"regression_witness_{ref.witness_id}",
+                        kind="regression",
+                        observer_id=None,
+                        permitted=False,
+                        permitted_by=(),
+                        total_count=1,
+                        count_is_exact=True,
+                        blame_core=(),
+                        witnesses=(
+                            {
+                                "witness_id": ref.witness_id,
+                                "file": str(wpath),
+                                "message": outcome.message,
+                                "digest_match": outcome.digest_match,
+                            },
+                        ),
+                        reading_profile=dict(r_pins),
+                    )
+                )
+
+    findings.sort(key=_finding_sort_key)
+
+    return CheckResult(
+        model=revised,
+        reading_profile=r_pins,
+        profiles_evaluated=rev_check.profiles_evaluated,
+        total_profile_count=rev_check.total_profile_count,
+        findings=tuple(findings),
+        witnesses=tuple(witnesses),
+        sanity_witnesses=rev_check.sanity_witnesses,
+        warnings=tuple(warnings),
+        incomplete_reasons=tuple(sorted(inc_reasons)),
+        drift=rev_check.drift,
+        skip_source_check=skip_source_check,
+        z3_version=session.z3_version,
+        cvc5_version=session.cvc5_version,
+        solver_params=config.to_metadata(),
+        command="recheck",
+        decisions_freshness=rev_check.decisions_freshness,
+    )
+
+
+def _lower_str(ctx: SmtContext, ast: dict[str, Any], env: dict[str, tuple[Any, TypeDef]]) -> str:
+    val = ctx.lower(ast, env)
+    assert isinstance(val, str)
+    return val
+
+
+def _conj(exprs: list[str]) -> str:
+    if not exprs:
+        return "true"
+    if len(exprs) == 1:
+        return exprs[0]
+    return f"(and {' '.join(exprs)})"
