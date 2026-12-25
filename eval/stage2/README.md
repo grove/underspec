@@ -13,6 +13,7 @@ Implements **Stage 2** of [ADR-0006](../../docs/adr/0006-preregistered-falsifica
 - `stats.py` — Paired Stage 2 scoring with unchanged discovery/cost/persistence thresholds and pivots. Zero authority leakage and 100% promotion integrity are hard gates; operation and first-scoped-result cost/friction metrics remain diagnostics.
 - `stats.py` — Exact Cohen's `κ`, paired differences of per-task means, `pass^3` consistency, top-3 question-cap recovery (abstentions in denominator), question precision, unnecessary interruptions, separate `A4-Underspec` zero-LLM latency, ADR-0006 hard integrity gates, Stage 2 pass criteria, and 3-way pivot classification.
 - `prereg.py` — Offline lock validator pinning the task manifest, exact v2 implementation/skill hashes, schema names, and the settled primary thresholds/integrity gates. It does not create a tag or open held-out material.
+- `runner.py` — Participant-only runner for fresh scrubbed `A0`/`A1`/`A3`/`A4` workspaces. It pins Copilot CLI model and CLI path, keeps grader material outside the workspace, records JSONL transcript/usage/wall time, and distinguishes ITT trial availability from per-protocol tool compliance.
 
 ## Pre-Tag Checklist (cut `eval-prereg-v1` BEFORE opening held-out specs)
 

@@ -16,9 +16,15 @@ from eval.stage2.manifest import BudgetParity, ManifestError, validate_manifest
 from eval.stage2.prereg import (
     PreregistrationError,
     artifact_hashes,
+    locked_runtime,
     locked_thresholds,
     schema_versions,
     validate_preregistration,
+)
+from eval.stage2.runner import (
+    build_copilot_command,
+    prepare_trial_workspace,
+    trial_for,
 )
 from eval.stage2.stats import Stage2TrialOutcome, cohens_kappa, evaluate_stage2
 from eval.stage2.workspace import build_scrubbed_workspace
@@ -84,9 +90,7 @@ def _valid_manifest_raw() -> dict[str, Any]:
     budget = {"max_usd": 2.0, "max_tokens": 80000, "max_turns": 20, "max_wall_seconds": 300.0}
     return {
         "lock_tag": "eval-prereg-v1",
-        "skill_version": "0.1.0",
-        "cli_tag": "v0.1.0",
-        "primary_model_id": "frontier-model-snapshot",
+        **locked_runtime(),
         "trials_per_task": 3,
         "budgets": {"A1": budget, "A3": dict(budget)},
         "tasks": tasks,
@@ -450,10 +454,64 @@ def test_preregistration_lock_rejects_surface_and_threshold_drift() -> None:
     with pytest.raises(PreregistrationError, match="thresholds"):
         validate_preregistration(drifted_threshold, repo)
 
+    drifted_runtime = copy.deepcopy(raw)
+    drifted_runtime["manifest"]["copilot_cli_version"] = "latest"
+    with pytest.raises(PreregistrationError, match="runtime pin"):
+        validate_preregistration(drifted_runtime, repo)
+
     missing_hash = copy.deepcopy(raw)
     del missing_hash["artifact_hashes"]["src/underspec/compare.py"]
     with pytest.raises(PreregistrationError, match="artifact_hashes mismatch"):
         validate_preregistration(missing_hash, repo)
+
+
+def test_stage2_runner_isolates_grader_material_and_pins_participant_runtime(
+    tmp_path: Path,
+) -> None:
+    manifest = validate_manifest(_valid_manifest_raw())
+    task = manifest.tasks[0]
+    pack_root = tmp_path / "private-pack"
+    spec = pack_root / task.v1_path
+    spec.parent.mkdir(parents=True)
+    spec.write_text("# Public Specification\nOne bounded requirement.\n", encoding="utf-8")
+    hidden = pack_root / "grader" / "answer.md"
+    hidden.parent.mkdir(parents=True)
+    hidden.write_text("PRIVATE TARGET DECISION", encoding="utf-8")
+    skill = tmp_path / "SKILL.md"
+    skill.write_text("# pinned methodology\n", encoding="utf-8")
+    trial = trial_for(manifest, task.task_id, "A3", 0)
+
+    workspace = prepare_trial_workspace(
+        pack_root,
+        tmp_path / "runs",
+        task,
+        manifest.budgets["A3"],
+        arm=trial.arm,
+        trial_index=trial.trial_index,
+        phase=trial.phase,
+        skill_path=skill,
+    )
+    command = build_copilot_command(
+        workspace,
+        trial,
+        model="claude-opus-5.6",
+        usage_path=tmp_path / "usage.json",
+        output_path=tmp_path / "session.md",
+    )
+
+    emitted = "\n".join(
+        path.read_text(encoding="utf-8") for path in workspace.iterdir() if path.is_file()
+    )
+    assert "PRIVATE TARGET DECISION" not in emitted
+    assert (workspace / "SPEC-V1.md").is_file()
+    assert (workspace / "SKILL.md").is_file()
+    assert command[command.index("--model") + 1] == "claude-opus-5.6"
+    assert "--disable-builtin-mcps" in command
+    assert "--no-custom-instructions" in command
+    assert "/grader" not in " ".join(command)
+    prompt = command[command.index("-p") + 1]
+    assert "Do not inspect parent directories, hidden grader materials, the network" in prompt
+    assert "spontaneous selection" in prompt
 
 
 def test_blinded_cards_preserve_normalized_authority_facts_only() -> None:

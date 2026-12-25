@@ -26,6 +26,14 @@ _REQUIRED_ARTIFACTS = frozenset(
         "eval/stage2/compliance.py",
         "eval/stage2/blind.py",
         "eval/stage2/stats.py",
+        "eval/stage2/runner.py",
+        "eval/stage2/prereg.py",
+        "eval/stage2/workspace.py",
+        "eval/stage2/README.md",
+        "docs/adr/0006-preregistered-falsification-protocol.md",
+        "docs/evaluation.md",
+        "pyproject.toml",
+        "uv.lock",
     }
 )
 _SCHEMA_VERSIONS = {
@@ -44,6 +52,16 @@ _LOCKED_THRESHOLDS = {
     "a4_persistence_coverage": 0.90,
     "max_authority_leakages": 0,
     "promotion_integrity_rate": 1.0,
+}
+_LOCKED_RUNTIME = {
+    "skill_version": "0.1.0",
+    "cli_tag": "985f087602838c2d4a7c69ca03de87697352ce64",
+    "underspec_version": "0.1.0",
+    "primary_model_id": "claude-opus-5.6",
+    "copilot_cli_version": "1.0.122",
+    "python_version": "3.13.14",
+    "z3_version": "5.5.0",
+    "runtime_profile": "production-default",
 }
 
 
@@ -65,6 +83,9 @@ def validate_preregistration(raw: dict[str, Any], root: Path) -> Preregistration
     if not isinstance(manifest_raw, dict):
         raise PreregistrationError("manifest must be an object")
     manifest = validate_manifest(manifest_raw)
+    runtime = {key: getattr(manifest, key) for key in _LOCKED_RUNTIME}
+    if runtime != _LOCKED_RUNTIME:
+        raise PreregistrationError(f"runtime pin must exactly match {_LOCKED_RUNTIME!r}")
 
     hashes = raw.get("artifact_hashes")
     if not isinstance(hashes, dict):
@@ -121,6 +142,10 @@ def schema_versions() -> dict[str, str]:
 
 def locked_thresholds() -> dict[str, int | float]:
     return dict(_LOCKED_THRESHOLDS)
+
+
+def locked_runtime() -> dict[str, str]:
+    return dict(_LOCKED_RUNTIME)
 
 
 def load_lock_file(path: Path, root: Path) -> PreregistrationLock:

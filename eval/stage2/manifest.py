@@ -83,7 +83,12 @@ class Stage2Manifest:
     lock_tag: str
     skill_version: str
     cli_tag: str
+    underspec_version: str
     primary_model_id: str
+    copilot_cli_version: str
+    python_version: str
+    z3_version: str
+    runtime_profile: str
     trials_per_task: int
     budgets: dict[str, BudgetParity]
     tasks: tuple[Stage2TaskEntry, ...]
@@ -122,13 +127,26 @@ def validate_manifest(raw: dict[str, Any]) -> Stage2Manifest:
     if lock_tag != "eval-prereg-v1":
         errors.append(f"lock_tag must be 'eval-prereg-v1', got {lock_tag!r}")
 
-    for req in ("skill_version", "cli_tag", "primary_model_id"):
+    for req in (
+        "skill_version",
+        "cli_tag",
+        "underspec_version",
+        "primary_model_id",
+        "copilot_cli_version",
+        "python_version",
+        "z3_version",
+        "runtime_profile",
+    ):
         if not isinstance(raw.get(req), str) or not str(raw[req]).strip():
             errors.append(f"{req} must be a non-empty string")
 
     k = raw.get("trials_per_task")
     if k != 3:
         errors.append(f"Stage 2 requires trials_per_task == 3 (K = 3), got {k!r}")
+    if raw.get("runtime_profile") != "production-default":
+        errors.append(
+            "runtime_profile must be 'production-default' for preregistered model execution"
+        )
 
     # Budget parity across A1 and A3.
     budgets_raw = raw.get("budgets")
@@ -331,7 +349,12 @@ def validate_manifest(raw: dict[str, Any]) -> Stage2Manifest:
         lock_tag=str(lock_tag),
         skill_version=str(raw["skill_version"]),
         cli_tag=str(raw["cli_tag"]),
+        underspec_version=str(raw["underspec_version"]),
         primary_model_id=str(raw["primary_model_id"]),
+        copilot_cli_version=str(raw["copilot_cli_version"]),
+        python_version=str(raw["python_version"]),
+        z3_version=str(raw["z3_version"]),
+        runtime_profile=str(raw["runtime_profile"]),
         trials_per_task=3,
         budgets=budgets,
         tasks=tuple(tasks),
