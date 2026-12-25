@@ -12,6 +12,7 @@ from typing import Any
 from underspec import MODEL_SCHEMA_VERSION, RESULT_SCHEMA_VERSION, __version__
 from underspec.drift import check_prose_drift
 from underspec.errors import Diagnostic, UnderspecError
+from underspec.evaluate import load_witness_file, replay_witness
 from underspec.model import load_model_file
 
 EXIT_OK = 0
@@ -172,7 +173,82 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip offline source_file prose-drift check (forces clean_scope: model_only).",
     )
+
+    replay_p = subparsers.add_parser(
+        "replay",
+        help="Independently replay standalone witness JSON records outside Z3.",
+    )
+    replay_p.add_argument("model", help="Path to underspec.model/v1 JSON file.")
+    replay_p.add_argument(
+        "witnesses",
+        nargs="+",
+        help="One or more underspec.witness/v1 JSON files.",
+    )
+    replay_p.add_argument(
+        "--allow-digest-mismatch",
+        action="store_true",
+        help="Replay witnesses even if model_ast_digest differs (emits digest_match: false).",
+    )
     return parser
+
+
+def _cmd_replay(args: argparse.Namespace) -> int:
+    model = load_model_file(Path(args.model))
+    outcomes = []
+    for witness_arg in args.witnesses:
+        wpath = Path(witness_arg)
+        raw = load_witness_file(wpath)
+        outcomes.append(
+            replay_witness(
+                model,
+                raw,
+                allow_digest_mismatch=args.allow_digest_mismatch,
+                source_file=str(wpath),
+            )
+        )
+
+    all_digest_match = all(o.digest_match for o in outcomes)
+    failures = [o for o in outcomes if not o.ok]
+    findings = [
+        {
+            "group_id": o.witness_id,
+            "kind": "replay_failed",
+            "observer_id": None,
+            "permitted": False,
+            "permitted_by": [],
+            "total_count": 1,
+            "count_is_exact": True,
+            "blame_core": [],
+            "sample_witnesses": [
+                {"witness_id": o.witness_id, "file": o.source_file, "message": o.message}
+            ],
+        }
+        for o in failures
+    ]
+
+    if failures:
+        status = "findings"
+        exit_code = EXIT_FINDINGS
+    else:
+        status = "replay_ok"
+        exit_code = EXIT_OK
+
+    result = _build_result(
+        command="replay",
+        status=status,
+        exit_code=exit_code,
+        model_id=model.id,
+        model_ast_digest=model.model_ast_digest,
+        source_clauses_digest=model.source_clauses_digest,
+        full_spec_clean_eligible=False,
+        clean_scope=None,
+        coverage_summary=model.coverage_summary,
+    )
+    result["digest_match"] = all_digest_match
+    result["findings"] = findings
+    result["replayed_witnesses"] = [o.to_dict() for o in outcomes]
+    _emit_json(result)
+    return exit_code
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -193,13 +269,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return EXIT_OK
 
-    if args.command == "validate":
+    if args.command in {"validate", "replay"}:
+        handler = _cmd_validate if args.command == "validate" else _cmd_replay
         try:
-            return _cmd_validate(args)
+            return handler(args)
         except UnderspecError as exc:
             _emit_json(
                 _build_result(
-                    command="validate",
+                    command=args.command,
                     status="input_error",
                     exit_code=EXIT_INPUT_ERROR,
                     errors=exc.diagnostics,
@@ -209,7 +286,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         except Exception as exc:  # pragma: no cover - safety net for exit 1
             _emit_json(
                 _build_result(
-                    command="validate",
+                    command=args.command,
                     status="internal_error",
                     exit_code=EXIT_INTERNAL_ERROR,
                     errors=[Diagnostic("internal_error", "$", str(exc))],
