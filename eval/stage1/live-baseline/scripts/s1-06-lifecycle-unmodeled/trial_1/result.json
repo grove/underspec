@@ -1,0 +1,11 @@
+{
+  "status": "clean",
+  "exit_code": 0,
+  "consistency": "sat",
+  "totality": "total",
+  "finding_kinds": [],
+  "full_spec_clean_eligible": false,
+  "mus_ids": [],
+  "checked_witnesses": [],
+  "revision_exit_code": null
+}

@@ -1,0 +1,54 @@
+{
+  "status": "findings",
+  "exit_code": 10,
+  "consistency": "sat",
+  "totality": "hole_found",
+  "finding_kinds": [
+    "totality_hole",
+    "divergence"
+  ],
+  "full_spec_clean_eligible": false,
+  "mus_ids": [
+    "R1_h"
+  ],
+  "checked_witnesses": [
+    {
+      "schema_version": "underspec.witness/v1",
+      "witness_id": "w1",
+      "model_ast_digest": "sha256:a48960c9c5d3da74eaa716ac86d8958cf139d49fbda03cfc5c506c780bbdc6cc",
+      "reading_pin": {},
+      "kind": "totality_hole",
+      "expected_verdict": "totality_hole",
+      "input": {
+        "a": 79
+      }
+    },
+    {
+      "schema_version": "underspec.witness/v1",
+      "witness_id": "w2",
+      "model_ast_digest": "sha256:a48960c9c5d3da74eaa716ac86d8958cf139d49fbda03cfc5c506c780bbdc6cc",
+      "reading_pin": {},
+      "kind": "divergence",
+      "expected_verdict": "divergence",
+      "input": {
+        "a": 43
+      },
+      "behavior": {
+        "b": 2
+      },
+      "behavior_alt": {
+        "b": 3
+      },
+      "observer_id": "default_identity",
+      "observer_values": [
+        {
+          "b": 2
+        },
+        {
+          "b": 3
+        }
+      ]
+    }
+  ],
+  "revision_exit_code": null
+}

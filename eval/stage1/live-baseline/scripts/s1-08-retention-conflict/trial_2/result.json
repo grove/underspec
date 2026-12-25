@@ -1,0 +1,17 @@
+{
+  "status": "findings",
+  "exit_code": 10,
+  "consistency": "unsat",
+  "totality": "hole_found",
+  "finding_kinds": [
+    "inconsistent"
+  ],
+  "full_spec_clean_eligible": false,
+  "mus_ids": [
+    "R3_p",
+    "R4_r",
+    "R5_m"
+  ],
+  "checked_witnesses": [],
+  "revision_exit_code": null
+}

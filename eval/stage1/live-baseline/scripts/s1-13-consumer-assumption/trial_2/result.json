@@ -1,0 +1,29 @@
+{
+  "status": "findings",
+  "exit_code": 10,
+  "consistency": "sat",
+  "totality": "total",
+  "finding_kinds": [
+    "consumer_assumption_violated"
+  ],
+  "full_spec_clean_eligible": false,
+  "mus_ids": [],
+  "checked_witnesses": [
+    {
+      "schema_version": "underspec.witness/v1",
+      "witness_id": "w1",
+      "model_ast_digest": "sha256:ce86962d4b1027a38595eb1549096d507b9912a511b027b3dc169dc3537abcb5",
+      "reading_pin": {},
+      "kind": "consumer_assumption_violation",
+      "expected_verdict": "assumption_violated",
+      "input": {
+        "x": 3
+      },
+      "behavior": {
+        "y": 4
+      },
+      "assumption_id": "CA_le3"
+    }
+  ],
+  "revision_exit_code": null
+}

@@ -1,0 +1,41 @@
+{
+  "status": "findings",
+  "exit_code": 10,
+  "consistency": "sat",
+  "totality": "total",
+  "finding_kinds": [
+    "divergence"
+  ],
+  "full_spec_clean_eligible": false,
+  "mus_ids": [],
+  "checked_witnesses": [
+    {
+      "schema_version": "underspec.witness/v1",
+      "witness_id": "w1",
+      "model_ast_digest": "sha256:3764a5c56c6d533525b1ac8975075bf6ecc7e69bd906bb98aea1e97ba11dacb2",
+      "reading_pin": {},
+      "kind": "divergence",
+      "expected_verdict": "divergence",
+      "input": {
+        "a": true,
+        "b": true,
+        "c": true,
+        "d": true,
+        "e": true,
+        "f": true
+      },
+      "behavior": {
+        "allow": true
+      },
+      "behavior_alt": {
+        "allow": false
+      },
+      "observer_id": "enforcer",
+      "observer_values": [
+        true,
+        false
+      ]
+    }
+  ],
+  "revision_exit_code": 10
+}

@@ -1,0 +1,58 @@
+{
+  "status": "findings",
+  "exit_code": 10,
+  "consistency": "sat",
+  "totality": "hole_found",
+  "finding_kinds": [
+    "totality_hole",
+    "divergence"
+  ],
+  "full_spec_clean_eligible": false,
+  "mus_ids": [
+    "R3_bill",
+    "R4_cap",
+    "R6_noq"
+  ],
+  "checked_witnesses": [
+    {
+      "schema_version": "underspec.witness/v1",
+      "witness_id": "w1",
+      "model_ast_digest": "sha256:320068efcb443d1031df7ee71836c0214d8c286e93524a87dfa04d32b6155a6f",
+      "reading_pin": {},
+      "kind": "totality_hole",
+      "expected_verdict": "totality_hole",
+      "input": {
+        "tier": "billing",
+        "at_cap": true
+      }
+    },
+    {
+      "schema_version": "underspec.witness/v1",
+      "witness_id": "w2",
+      "model_ast_digest": "sha256:320068efcb443d1031df7ee71836c0214d8c286e93524a87dfa04d32b6155a6f",
+      "reading_pin": {},
+      "kind": "divergence",
+      "expected_verdict": "divergence",
+      "input": {
+        "tier": "normal",
+        "at_cap": false
+      },
+      "behavior": {
+        "action": "queue"
+      },
+      "behavior_alt": {
+        "action": "allow"
+      },
+      "observer_id": "default_identity",
+      "observer_values": [
+        {
+          "action": "queue"
+        },
+        {
+          "action": "allow"
+        }
+      ]
+    }
+  ],
+  "revision_exit_code": null
+}

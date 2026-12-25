@@ -1,0 +1,3177 @@
+{
+  "summary": {
+    "trials_per_task": 3,
+    "task_count": 14,
+    "a2_cli_reliability": 1.0,
+    "a2_raw_reliability": 1.0,
+    "delta_reliability_pp": 0.0,
+    "a2_cli_mean_bytes": 730.8571428571429,
+    "a2_raw_mean_bytes": 8125.166666666667,
+    "bytes_ratio_raw_over_cli": 11.117311701850404,
+    "a2_cli_mean_seconds": 0.061953619119040446,
+    "a2_raw_mean_seconds": 36.92889761904762,
+    "time_ratio_raw_over_cli": 596.0732906997861,
+    "a2_cli_mean_tokens": 0.0,
+    "a2_raw_mean_tokens": 46051.28571428572,
+    "tokens_ratio_raw_over_cli": Infinity,
+    "a4_recheck_pass_rate": 1.0,
+    "a4_recheck_mean_seconds": 0.08370830555860367,
+    "hard_gates_passed": true,
+    "stage1_passed": true,
+    "pass_reason": "parity_efficiency_win (delta=+0.0 pp, bytes=11.12x, time=596.07x, tokens=infx)"
+  },
+  "forensics": [
+    {
+      "task_id": "s1-01-idempotency",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"outcome\":\"EXEC_200\"} != {\"outcome\":\"REPLAY_400\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 11232,
+      "wall_clock_seconds": 45.517,
+      "script_exec_seconds": 0.1061,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 52717,
+        "input": 47156,
+        "output": 5561,
+        "cache_read": 30422,
+        "cache_write": 16726,
+        "reasoning": 404,
+        "non_cached": 22295,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-01-idempotency",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"outcome\":\"EXEC_200\"} != {\"outcome\":\"MISMATCH_422\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 10797,
+      "wall_clock_seconds": 48.1648,
+      "script_exec_seconds": 0.1004,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 51595,
+        "input": 46005,
+        "output": 5590,
+        "cache_read": 30258,
+        "cache_write": 15739,
+        "reasoning": 505,
+        "non_cached": 21337,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-01-idempotency",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"outcome\":\"REPLAY_200\"} != {\"outcome\":\"EXEC_200\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 10253,
+      "wall_clock_seconds": 44.4332,
+      "script_exec_seconds": 0.096,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 48976,
+        "input": 43624,
+        "output": 5352,
+        "cache_read": 29226,
+        "cache_write": 14390,
+        "reasoning": 452,
+        "non_cached": 19750,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-02-resume-boundary",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'sum_all' (7 != 12)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 15228,
+      "wall_clock_seconds": 64.0082,
+      "script_exec_seconds": 0.1116,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 54841,
+        "input": 46868,
+        "output": 7973,
+        "cache_read": 29590,
+        "cache_write": 17270,
+        "reasoning": 768,
+        "non_cached": 25251,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-02-resume-boundary",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'sum_all' (12 != 7)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 15739,
+      "wall_clock_seconds": 63.1606,
+      "script_exec_seconds": 0.1043,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 55221,
+        "input": 47069,
+        "output": 8152,
+        "cache_read": 29578,
+        "cache_write": 17483,
+        "reasoning": 843,
+        "non_cached": 25643,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-02-resume-boundary",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'sum_all' (12 != 7)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 13171,
+      "wall_clock_seconds": 63.0026,
+      "script_exec_seconds": 0.1098,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 74481,
+        "input": 66869,
+        "output": 7612,
+        "cache_read": 49776,
+        "cache_write": 17083,
+        "reasoning": 857,
+        "non_cached": 24705,
+        "api_calls": 4
+      }
+    },
+    {
+      "task_id": "s1-03-promo-pricing",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "reading_split",
+          "ok": true,
+          "message": "reading_split verified ('pct_first' accepts, 'coupon_first' rejects)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "reading_conflict"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "reading_conflict"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 10248,
+      "wall_clock_seconds": 46.7623,
+      "script_exec_seconds": 0.1001,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 47924,
+        "input": 42106,
+        "output": 5818,
+        "cache_read": 28235,
+        "cache_write": 13863,
+        "reasoning": 767,
+        "non_cached": 19689,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-03-promo-pricing",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "reading_split",
+          "ok": true,
+          "message": "reading_split verified ('pct_first' accepts, 'coupon_first' rejects)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "reading_conflict"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "reading_conflict"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 10978,
+      "wall_clock_seconds": 48.1018,
+      "script_exec_seconds": 0.1211,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 48313,
+        "input": 42259,
+        "output": 6054,
+        "cache_read": 28229,
+        "cache_write": 14022,
+        "reasoning": 813,
+        "non_cached": 20084,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-03-promo-pricing",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "reading_split",
+          "ok": true,
+          "message": "reading_split verified ('pct_first' accepts, 'coupon_first' rejects)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "reading_conflict"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "reading_conflict"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 12351,
+      "wall_clock_seconds": 50.3583,
+      "script_exec_seconds": 0.127,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 49261,
+        "input": 42680,
+        "output": 6581,
+        "cache_read": 28229,
+        "cache_write": 14443,
+        "reasoning": 773,
+        "non_cached": 21032,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-04-quota-hole",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "totality_hole",
+          "ok": true,
+          "message": "totality_hole input admissible (universal \u2200b non-existence requires `check`)"
+        },
+        {
+          "witness_id": "w2",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"action\":\"queue\"} != {\"action\":\"allow\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "divergence",
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_bill",
+          "R4_cap",
+          "R6_noq"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_bill",
+          "R4_cap",
+          "R6_noq"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 8625,
+      "wall_clock_seconds": 37.6421,
+      "script_exec_seconds": 0.0941,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 45410,
+        "input": 40897,
+        "output": 4513,
+        "cache_read": 28285,
+        "cache_write": 12604,
+        "reasoning": 293,
+        "non_cached": 17125,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-04-quota-hole",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "totality_hole",
+          "ok": true,
+          "message": "totality_hole input admissible (universal \u2200b non-existence requires `check`)"
+        },
+        {
+          "witness_id": "w2",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"action\":\"allow\"} != {\"action\":\"queue\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "divergence",
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_bill",
+          "R4_cap",
+          "R6_noq"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_bill",
+          "R4_cap",
+          "R6_noq"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 8721,
+      "wall_clock_seconds": 38.0679,
+      "script_exec_seconds": 0.0839,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 45752,
+        "input": 41091,
+        "output": 4661,
+        "cache_read": 28279,
+        "cache_write": 12804,
+        "reasoning": 295,
+        "non_cached": 17473,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-04-quota-hole",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "totality_hole",
+          "ok": true,
+          "message": "totality_hole input admissible (universal \u2200b non-existence requires `check`)"
+        },
+        {
+          "witness_id": "w2",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"action\":\"allow\"} != {\"action\":\"queue\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "divergence",
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_bill",
+          "R4_cap",
+          "R6_noq"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_bill",
+          "R4_cap",
+          "R6_noq"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 9077,
+      "wall_clock_seconds": 37.98,
+      "script_exec_seconds": 0.0884,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 45797,
+        "input": 41095,
+        "output": 4702,
+        "cache_read": 28273,
+        "cache_write": 12814,
+        "reasoning": 322,
+        "non_cached": 17524,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-05-rbac",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"audit_alert\":true,\"decision\":\"permit\"} != {\"audit_alert\":false,\"decision\":\"deny\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 9070,
+      "wall_clock_seconds": 40.5924,
+      "script_exec_seconds": 0.0911,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 46755,
+        "input": 41905,
+        "output": 4850,
+        "cache_read": 28593,
+        "cache_write": 13304,
+        "reasoning": 475,
+        "non_cached": 18162,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-05-rbac",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"audit_alert\":true,\"decision\":\"permit\"} != {\"audit_alert\":false,\"decision\":\"deny\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 7688,
+      "wall_clock_seconds": 34.4648,
+      "script_exec_seconds": 0.0994,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 45289,
+        "input": 41134,
+        "output": 4155,
+        "cache_read": 28609,
+        "cache_write": 12517,
+        "reasoning": 339,
+        "non_cached": 16680,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-05-rbac",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"audit_alert\":true,\"decision\":\"permit\"} != {\"audit_alert\":false,\"decision\":\"deny\"})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 9115,
+      "wall_clock_seconds": 38.4852,
+      "script_exec_seconds": 0.0896,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 46410,
+        "input": 41709,
+        "output": 4701,
+        "cache_read": 28630,
+        "cache_write": 13071,
+        "reasoning": 369,
+        "non_cached": 17780,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-06-lifecycle-unmodeled",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6211,
+      "wall_clock_seconds": 28.3295,
+      "script_exec_seconds": 0.0717,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 41853,
+        "input": 38638,
+        "output": 3215,
+        "cache_read": 28002,
+        "cache_write": 10628,
+        "reasoning": 187,
+        "non_cached": 13851,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-06-lifecycle-unmodeled",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 5493,
+      "wall_clock_seconds": 26.9727,
+      "script_exec_seconds": 0.076,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 41379,
+        "input": 38407,
+        "output": 2972,
+        "cache_read": 28006,
+        "cache_write": 10393,
+        "reasoning": 170,
+        "non_cached": 13373,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-06-lifecycle-unmodeled",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 5096,
+      "wall_clock_seconds": 30.6922,
+      "script_exec_seconds": 0.0765,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 56901,
+        "input": 53572,
+        "output": 3329,
+        "cache_read": 42565,
+        "cache_write": 10997,
+        "reasoning": 207,
+        "non_cached": 14336,
+        "api_calls": 4
+      }
+    },
+    {
+      "task_id": "s1-07-tiebreak-control",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6843,
+      "wall_clock_seconds": 31.5705,
+      "script_exec_seconds": 0.0781,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43040,
+        "input": 39351,
+        "output": 3689,
+        "cache_read": 28087,
+        "cache_write": 11256,
+        "reasoning": 257,
+        "non_cached": 14953,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-07-tiebreak-control",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6548,
+      "wall_clock_seconds": 32.3464,
+      "script_exec_seconds": 0.0793,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43207,
+        "input": 39488,
+        "output": 3719,
+        "cache_read": 28096,
+        "cache_write": 11384,
+        "reasoning": 312,
+        "non_cached": 15111,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-07-tiebreak-control",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 5985,
+      "wall_clock_seconds": 28.6605,
+      "script_exec_seconds": 0.0815,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 42161,
+        "input": 38911,
+        "output": 3250,
+        "cache_read": 28087,
+        "cache_write": 10816,
+        "reasoning": 276,
+        "non_cached": 14074,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-08-retention-conflict",
+      "trial_index": 0,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_p",
+          "R4_r",
+          "R5_m"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_p",
+          "R4_r",
+          "R5_m"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6153,
+      "wall_clock_seconds": 31.9318,
+      "script_exec_seconds": 0.0836,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 42864,
+        "input": 39246,
+        "output": 3618,
+        "cache_read": 28093,
+        "cache_write": 11145,
+        "reasoning": 446,
+        "non_cached": 14771,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-08-retention-conflict",
+      "trial_index": 1,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_p",
+          "R4_r",
+          "R5_m"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_p",
+          "R4_r",
+          "R5_m"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 4236,
+      "wall_clock_seconds": 25.2374,
+      "script_exec_seconds": 0.0833,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 40667,
+        "input": 38126,
+        "output": 2541,
+        "cache_read": 28095,
+        "cache_write": 10023,
+        "reasoning": 285,
+        "non_cached": 12572,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-08-retention-conflict",
+      "trial_index": 2,
+      "family": "corpus",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_p",
+          "R4_r",
+          "R5_m"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R3_p",
+          "R4_r",
+          "R5_m"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6359,
+      "wall_clock_seconds": 33.677,
+      "script_exec_seconds": 0.0687,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43666,
+        "input": 39899,
+        "output": 3767,
+        "cache_read": 28083,
+        "cache_write": 11808,
+        "reasoning": 433,
+        "non_cached": 15583,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-09-tier2-hole",
+      "trial_index": 0,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "totality_hole",
+          "ok": true,
+          "message": "totality_hole input admissible (universal \u2200b non-existence requires `check`)"
+        },
+        {
+          "witness_id": "w2",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"b\":0} != {\"b\":1})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "divergence",
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R1_h"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6601,
+      "wall_clock_seconds": 31.0407,
+      "script_exec_seconds": 0.0725,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 42968,
+        "input": 39312,
+        "output": 3656,
+        "cache_read": 27927,
+        "cache_write": 11377,
+        "reasoning": 283,
+        "non_cached": 15041,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-09-tier2-hole",
+      "trial_index": 1,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "totality_hole",
+          "ok": true,
+          "message": "totality_hole input admissible (universal \u2200b non-existence requires `check`)"
+        },
+        {
+          "witness_id": "w2",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"b\":2} != {\"b\":3})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "divergence",
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R1_h"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 5584,
+      "wall_clock_seconds": 28.7566,
+      "script_exec_seconds": 0.0854,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 42032,
+        "input": 38863,
+        "output": 3169,
+        "cache_read": 27931,
+        "cache_write": 10924,
+        "reasoning": 251,
+        "non_cached": 14101,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-09-tier2-hole",
+      "trial_index": 2,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "totality_hole",
+          "ok": true,
+          "message": "totality_hole input admissible (universal \u2200b non-existence requires `check`)"
+        },
+        {
+          "witness_id": "w2",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"b\":0} != {\"b\":1})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "divergence",
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "R1_h"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "hole_found",
+        "finding_kinds": [
+          "totality_hole"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 7078,
+      "wall_clock_seconds": 31.6166,
+      "script_exec_seconds": 0.0914,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43184,
+        "input": 39426,
+        "output": 3758,
+        "cache_read": 27924,
+        "cache_write": 11494,
+        "reasoning": 317,
+        "non_cached": 15260,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-10-tier3-total",
+      "trial_index": 0,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 7024,
+      "wall_clock_seconds": 30.3484,
+      "script_exec_seconds": 0.0793,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 42333,
+        "input": 38802,
+        "output": 3531,
+        "cache_read": 27916,
+        "cache_write": 10878,
+        "reasoning": 211,
+        "non_cached": 14417,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-10-tier3-total",
+      "trial_index": 1,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 4957,
+      "wall_clock_seconds": 25.9297,
+      "script_exec_seconds": 0.0765,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 40807,
+        "input": 38033,
+        "output": 2774,
+        "cache_read": 27923,
+        "cache_write": 10102,
+        "reasoning": 177,
+        "non_cached": 12884,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-10-tier3-total",
+      "trial_index": 2,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "clean",
+        "exit_code": 0,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [],
+        "full_spec_clean_eligible": true,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 7006,
+      "wall_clock_seconds": 33.4544,
+      "script_exec_seconds": 0.0835,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43231,
+        "input": 39254,
+        "output": 3977,
+        "cache_read": 27921,
+        "cache_write": 11325,
+        "reasoning": 312,
+        "non_cached": 15310,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-11-empty-domain",
+      "trial_index": 0,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "skipped",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "D1_lt",
+          "D2_gt"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "skipped",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "D1_lt",
+          "D2_gt"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6670,
+      "wall_clock_seconds": 34.4119,
+      "script_exec_seconds": 0.0722,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43805,
+        "input": 39740,
+        "output": 4065,
+        "cache_read": 28068,
+        "cache_write": 11664,
+        "reasoning": 483,
+        "non_cached": 15737,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-11-empty-domain",
+      "trial_index": 1,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "skipped",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "D1_lt",
+          "D2_gt"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "skipped",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "D1_lt",
+          "D2_gt"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 2919,
+      "wall_clock_seconds": 19.7398,
+      "script_exec_seconds": 0.0751,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 39302,
+        "input": 37435,
+        "output": 1867,
+        "cache_read": 28069,
+        "cache_write": 9358,
+        "reasoning": 208,
+        "non_cached": 11233,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-11-empty-domain",
+      "trial_index": 2,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "skipped",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "D1_lt",
+          "D2_gt"
+        ],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "unsat",
+        "totality": "skipped",
+        "finding_kinds": [
+          "inconsistent"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [
+          "D1_lt",
+          "D2_gt"
+        ],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 3870,
+      "wall_clock_seconds": 23.5054,
+      "script_exec_seconds": 0.0825,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 40382,
+        "input": 37984,
+        "output": 2398,
+        "cache_read": 28078,
+        "cache_write": 9898,
+        "reasoning": 372,
+        "non_cached": 12304,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-12-euclidean-div",
+      "trial_index": 0,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"bucket\":1} != {\"bucket\":-2})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6610,
+      "wall_clock_seconds": 31.877,
+      "script_exec_seconds": 0.0736,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43003,
+        "input": 39276,
+        "output": 3727,
+        "cache_read": 27931,
+        "cache_write": 11337,
+        "reasoning": 308,
+        "non_cached": 15072,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-12-euclidean-div",
+      "trial_index": 1,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"bucket\":1} != {\"bucket\":-2})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6928,
+      "wall_clock_seconds": 31.2532,
+      "script_exec_seconds": 0.066,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 42962,
+        "input": 39256,
+        "output": 3706,
+        "cache_read": 27940,
+        "cache_write": 11308,
+        "reasoning": 232,
+        "non_cached": 15022,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-12-euclidean-div",
+      "trial_index": 2,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'default_identity' ({\"bucket\":1} != {\"bucket\":-2})"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 6834,
+      "wall_clock_seconds": 34.4112,
+      "script_exec_seconds": 0.0636,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43746,
+        "input": 39644,
+        "output": 4102,
+        "cache_read": 27935,
+        "cache_write": 11701,
+        "reasoning": 306,
+        "non_cached": 15811,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-13-consumer-assumption",
+      "trial_index": 0,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "consumer_assumption_violation",
+          "ok": true,
+          "message": "consumer assumption 'CA_le3' violation verified"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "consumer_assumption_violated"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "consumer_assumption_violated"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 7153,
+      "wall_clock_seconds": 33.3573,
+      "script_exec_seconds": 0.0711,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 43189,
+        "input": 39385,
+        "output": 3804,
+        "cache_read": 27983,
+        "cache_write": 11394,
+        "reasoning": 228,
+        "non_cached": 15206,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-13-consumer-assumption",
+      "trial_index": 1,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "consumer_assumption_violation",
+          "ok": true,
+          "message": "consumer assumption 'CA_le3' violation verified"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "consumer_assumption_violated"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "consumer_assumption_violated"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 8181,
+      "wall_clock_seconds": 35.9191,
+      "script_exec_seconds": 0.0718,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 44215,
+        "input": 39900,
+        "output": 4315,
+        "cache_read": 27990,
+        "cache_write": 11902,
+        "reasoning": 263,
+        "non_cached": 16225,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-13-consumer-assumption",
+      "trial_index": 2,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": null,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "consumer_assumption_violation",
+          "ok": true,
+          "message": "consumer assumption 'CA_le3' violation verified"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "consumer_assumption_violated"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "consumer_assumption_violated"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": null
+      },
+      "authoring_bytes": 11306,
+      "wall_clock_seconds": 42.7155,
+      "script_exec_seconds": 0.0663,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 46654,
+        "input": 41096,
+        "output": 5558,
+        "cache_read": 27987,
+        "cache_write": 13101,
+        "reasoning": 433,
+        "non_cached": 18667,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-14-policy-6d",
+      "trial_index": 0,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'enforcer' (true != false)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 10971,
+      "wall_clock_seconds": 43.6288,
+      "script_exec_seconds": 0.0663,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 47687,
+        "input": 42224,
+        "output": 5463,
+        "cache_read": 28461,
+        "cache_write": 13755,
+        "reasoning": 434,
+        "non_cached": 19226,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-14-policy-6d",
+      "trial_index": 1,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'enforcer' (true != false)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 8034,
+      "wall_clock_seconds": 34.0871,
+      "script_exec_seconds": 0.0662,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 44662,
+        "input": 40579,
+        "output": 4083,
+        "cache_read": 28465,
+        "cache_write": 12106,
+        "reasoning": 350,
+        "non_cached": 16197,
+        "api_calls": 3
+      }
+    },
+    {
+      "task_id": "s1-14-policy-6d",
+      "trial_index": 2,
+      "family": "synthetic",
+      "verdict_match": true,
+      "totality_match": true,
+      "mus_match": true,
+      "revision_match": true,
+      "replay_ok": true,
+      "false_full_spec_clean": false,
+      "grade_exception": null,
+      "replay_details": [
+        {
+          "witness_id": "w1",
+          "kind": "divergence",
+          "ok": true,
+          "message": "divergence verified under observer 'enforcer' (true != false)"
+        }
+      ],
+      "observed": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "expected": {
+        "status": "findings",
+        "exit_code": 10,
+        "consistency": "sat",
+        "totality": "total",
+        "finding_kinds": [
+          "divergence"
+        ],
+        "full_spec_clean_eligible": false,
+        "mus_ids": [],
+        "revision_exit_code": 10
+      },
+      "authoring_bytes": 8314,
+      "wall_clock_seconds": 34.8018,
+      "script_exec_seconds": 0.0697,
+      "script_exec_ok": true,
+      "tokens": {
+        "total": 45512,
+        "input": 41307,
+        "output": 4205,
+        "cache_read": 28782,
+        "cache_write": 12517,
+        "reasoning": 285,
+        "non_cached": 16730,
+        "api_calls": 3
+      }
+    }
+  ],
+  "cli_records": [
+    {
+      "task_id": "s1-01-idempotency",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1754,
+      "wall_clock_seconds": 0.1437,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.0755
+    },
+    {
+      "task_id": "s1-01-idempotency",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1754,
+      "wall_clock_seconds": 0.074,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.074
+    },
+    {
+      "task_id": "s1-01-idempotency",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1754,
+      "wall_clock_seconds": 0.0731,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.0772
+    },
+    {
+      "task_id": "s1-02-resume-boundary",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1068,
+      "wall_clock_seconds": 0.022,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.0181
+    },
+    {
+      "task_id": "s1-02-resume-boundary",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1068,
+      "wall_clock_seconds": 0.0169,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.0172
+    },
+    {
+      "task_id": "s1-02-resume-boundary",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1068,
+      "wall_clock_seconds": 0.0184,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.0178
+    },
+    {
+      "task_id": "s1-03-promo-pricing",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "reading_conflict"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 896,
+      "wall_clock_seconds": 0.0597,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-03-promo-pricing",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "reading_conflict"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 896,
+      "wall_clock_seconds": 0.0571,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-03-promo-pricing",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "reading_conflict"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 896,
+      "wall_clock_seconds": 0.0568,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-04-quota-hole",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "divergence",
+        "totality_hole"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R3_bill",
+        "R4_cap",
+        "R6_noq"
+      ],
+      "authoring_bytes": 900,
+      "wall_clock_seconds": 0.0178,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-04-quota-hole",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "divergence",
+        "totality_hole"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R3_bill",
+        "R4_cap",
+        "R6_noq"
+      ],
+      "authoring_bytes": 900,
+      "wall_clock_seconds": 0.0166,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-04-quota-hole",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "divergence",
+        "totality_hole"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R3_bill",
+        "R4_cap",
+        "R6_noq"
+      ],
+      "authoring_bytes": 900,
+      "wall_clock_seconds": 0.0177,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-05-rbac",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1423,
+      "wall_clock_seconds": 0.0925,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-05-rbac",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1423,
+      "wall_clock_seconds": 0.0965,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-05-rbac",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 1423,
+      "wall_clock_seconds": 0.0919,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-06-lifecycle-unmodeled",
+      "trial_index": 0,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 488,
+      "wall_clock_seconds": 0.0063,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-06-lifecycle-unmodeled",
+      "trial_index": 1,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 488,
+      "wall_clock_seconds": 0.0051,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-06-lifecycle-unmodeled",
+      "trial_index": 2,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 488,
+      "wall_clock_seconds": 0.0065,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-07-tiebreak-control",
+      "trial_index": 0,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": true,
+      "mus_ids": [],
+      "authoring_bytes": 574,
+      "wall_clock_seconds": 0.0099,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-07-tiebreak-control",
+      "trial_index": 1,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": true,
+      "mus_ids": [],
+      "authoring_bytes": 574,
+      "wall_clock_seconds": 0.0105,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-07-tiebreak-control",
+      "trial_index": 2,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": true,
+      "mus_ids": [],
+      "authoring_bytes": 574,
+      "wall_clock_seconds": 0.0103,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-08-retention-conflict",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "unsat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "inconsistent"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R3_p",
+        "R4_r",
+        "R5_m"
+      ],
+      "authoring_bytes": 582,
+      "wall_clock_seconds": 0.0035,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-08-retention-conflict",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "unsat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "inconsistent"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R3_p",
+        "R4_r",
+        "R5_m"
+      ],
+      "authoring_bytes": 582,
+      "wall_clock_seconds": 0.0052,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-08-retention-conflict",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "unsat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "inconsistent"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R3_p",
+        "R4_r",
+        "R5_m"
+      ],
+      "authoring_bytes": 582,
+      "wall_clock_seconds": 0.0038,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-09-tier2-hole",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "divergence",
+        "totality_hole"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R1_h"
+      ],
+      "authoring_bytes": 342,
+      "wall_clock_seconds": 0.1985,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-09-tier2-hole",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "divergence",
+        "totality_hole"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R1_h"
+      ],
+      "authoring_bytes": 342,
+      "wall_clock_seconds": 0.1988,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-09-tier2-hole",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "hole_found",
+      "finding_kinds": [
+        "divergence",
+        "totality_hole"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "R1_h"
+      ],
+      "authoring_bytes": 342,
+      "wall_clock_seconds": 0.1972,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-10-tier3-total",
+      "trial_index": 0,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": true,
+      "mus_ids": [],
+      "authoring_bytes": 330,
+      "wall_clock_seconds": 0.1669,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-10-tier3-total",
+      "trial_index": 1,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": true,
+      "mus_ids": [],
+      "authoring_bytes": 330,
+      "wall_clock_seconds": 0.1681,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-10-tier3-total",
+      "trial_index": 2,
+      "status": "clean",
+      "exit_code": 0,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [],
+      "full_spec_clean_eligible": true,
+      "mus_ids": [],
+      "authoring_bytes": 330,
+      "wall_clock_seconds": 0.1638,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-11-empty-domain",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "unsat",
+      "totality": "skipped",
+      "finding_kinds": [
+        "inconsistent"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "D1_lt",
+        "D2_gt"
+      ],
+      "authoring_bytes": 499,
+      "wall_clock_seconds": 0.0026,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-11-empty-domain",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "unsat",
+      "totality": "skipped",
+      "finding_kinds": [
+        "inconsistent"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "D1_lt",
+        "D2_gt"
+      ],
+      "authoring_bytes": 499,
+      "wall_clock_seconds": 0.0034,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-11-empty-domain",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "unsat",
+      "totality": "skipped",
+      "finding_kinds": [
+        "inconsistent"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [
+        "D1_lt",
+        "D2_gt"
+      ],
+      "authoring_bytes": 499,
+      "wall_clock_seconds": 0.0029,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-12-euclidean-div",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 379,
+      "wall_clock_seconds": 0.0339,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-12-euclidean-div",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 379,
+      "wall_clock_seconds": 0.0309,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-12-euclidean-div",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 379,
+      "wall_clock_seconds": 0.0288,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-13-consumer-assumption",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "consumer_assumption_violated"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 433,
+      "wall_clock_seconds": 0.0124,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-13-consumer-assumption",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "consumer_assumption_violated"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 433,
+      "wall_clock_seconds": 0.0116,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-13-consumer-assumption",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "consumer_assumption_violated"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 433,
+      "wall_clock_seconds": 0.0117,
+      "revision_exit_code": null,
+      "revision_wall_clock_seconds": null
+    },
+    {
+      "task_id": "s1-14-policy-6d",
+      "trial_index": 0,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 564,
+      "wall_clock_seconds": 0.1518,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.1614
+    },
+    {
+      "task_id": "s1-14-policy-6d",
+      "trial_index": 1,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 564,
+      "wall_clock_seconds": 0.1504,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.1557
+    },
+    {
+      "task_id": "s1-14-policy-6d",
+      "trial_index": 2,
+      "status": "findings",
+      "exit_code": 10,
+      "consistency": "sat",
+      "totality": "total",
+      "finding_kinds": [
+        "divergence"
+      ],
+      "full_spec_clean_eligible": false,
+      "mus_ids": [],
+      "authoring_bytes": 564,
+      "wall_clock_seconds": 0.1526,
+      "revision_exit_code": 10,
+      "revision_wall_clock_seconds": 0.1564
+    }
+  ]
+}

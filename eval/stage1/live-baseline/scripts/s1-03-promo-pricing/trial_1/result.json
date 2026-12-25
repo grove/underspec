@@ -1,0 +1,35 @@
+{
+  "status": "findings",
+  "exit_code": 10,
+  "consistency": "sat",
+  "totality": "total",
+  "finding_kinds": [
+    "reading_conflict"
+  ],
+  "full_spec_clean_eligible": false,
+  "mus_ids": [],
+  "checked_witnesses": [
+    {
+      "schema_version": "underspec.witness/v1",
+      "witness_id": "w1",
+      "model_ast_digest": "sha256:a1f621754565599d121360783313155300e0709fea99176c994d72bab9567a70",
+      "kind": "reading_split",
+      "expected_verdict": "reading_split",
+      "reading_pin": {},
+      "input": {
+        "regular": 50,
+        "is_member": true,
+        "has_coupon": true
+      },
+      "behavior": {
+        "charge": 25
+      },
+      "competing_group_id": "CR_stack",
+      "reading_a": "pct_first",
+      "reading_b": "coupon_first",
+      "accepted_by": "pct_first",
+      "rejected_by": "coupon_first"
+    }
+  ],
+  "revision_exit_code": null
+}
