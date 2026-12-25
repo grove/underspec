@@ -133,8 +133,29 @@ class SmtContext:
         self._fresh_counter += 1
         return f"__{tag}_{self._fresh_counter}"
 
+    def _erased_sort_key(self, typ: TypeDef) -> str:
+        """Canonical SMT sort key erasing integer finite bounds (all ints share SMT `Int`)."""
+        if isinstance(typ, BoolType):
+            return "bool"
+        if isinstance(typ, IntType):
+            return "int"
+        if isinstance(typ, EnumType):
+            return f"enum:{typ.nominal_id}"
+        if isinstance(typ, OptionalType):
+            return f"opt({self._erased_sort_key(typ.of)})"
+        if isinstance(typ, RecordType):
+            if typ.nominal_id is not None:
+                return f"rec:{typ.nominal_id}"
+            fields = ",".join(f"{k}:{self._erased_sort_key(ft)}" for k, ft in typ.fields)
+            return f"tup({fields})"
+        if isinstance(typ, SeqType):
+            return f"seq({self._erased_sort_key(typ.of)},{typ.max_len})"
+        if isinstance(typ, SetType):
+            return f"set({self._erased_sort_key(typ.of)},{typ.max_len})"
+        return repr(typ.to_ast_dict())
+
     def _type_key(self, typ: TypeDef) -> str:
-        return _short_hash(repr(typ.to_ast_dict()))
+        return _short_hash(self._erased_sort_key(typ))
 
     def smt_sort(self, typ: TypeDef) -> str:
         if isinstance(typ, BoolType):
