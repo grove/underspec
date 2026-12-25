@@ -42,6 +42,18 @@ class Stage2TrialOutcome:
     reviewer_minutes: float
     offline_recheck_zero_llm: bool = False
     offline_recheck_latency_s: float | None = None
+    authority_leakages: int = 0
+    consequential_claims: int = 0
+    promoted_consequential_claims: int = 0
+    operations_attempted: int = 0
+    operation_successes: int = 0
+    operation_unknowns: int = 0
+    operation_invalids: int = 0
+    useful_results: int = 0
+    first_scoped_result_tokens: int | None = None
+    first_scoped_result_cost_usd: float | None = None
+    first_scoped_result_wall_s: float | None = None
+    first_scoped_result_authoring_bytes: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,6 +76,17 @@ class Stage2Summary:
     a4_zero_llm_mean_latency_s: float
     a4_win_pp: float
     kappa: float
+    authority_leakage_count: int
+    promotion_integrity_rate: float
+    operation_attempt_count: int
+    operation_success_count: int
+    operation_unknown_count: int
+    operation_invalid_count: int
+    useful_result_count: int
+    a3_first_scoped_result_tokens: float
+    a3_first_scoped_result_cost_usd: float
+    a3_first_scoped_result_wall_s: float
+    a3_first_scoped_result_authoring_bytes: float
     hard_gates_passed: bool
     stage2_passed: bool
     pivot_decision: str
@@ -89,6 +112,17 @@ class Stage2Summary:
             "a4_zero_llm_mean_latency_s": self.a4_zero_llm_mean_latency_s,
             "a4_win_pp": self.a4_win_pp,
             "kappa": self.kappa,
+            "authority_leakage_count": self.authority_leakage_count,
+            "promotion_integrity_rate": self.promotion_integrity_rate,
+            "operation_attempt_count": self.operation_attempt_count,
+            "operation_success_count": self.operation_success_count,
+            "operation_unknown_count": self.operation_unknown_count,
+            "operation_invalid_count": self.operation_invalid_count,
+            "useful_result_count": self.useful_result_count,
+            "a3_first_scoped_result_tokens": self.a3_first_scoped_result_tokens,
+            "a3_first_scoped_result_cost_usd": self.a3_first_scoped_result_cost_usd,
+            "a3_first_scoped_result_wall_s": self.a3_first_scoped_result_wall_s,
+            "a3_first_scoped_result_authoring_bytes": (self.a3_first_scoped_result_authoring_bytes),
             "hard_gates_passed": self.hard_gates_passed,
             "stage2_passed": self.stage2_passed,
             "pivot_decision": self.pivot_decision,
@@ -168,14 +202,23 @@ def evaluate_stage2(
     pass3_a3 = _pass3_rate(a3)
 
     # Hard integrity gates (ADR-0006, zero tolerance)
-    checked_total = sum(x.checked_claims for x in a3 + a4_und)
-    replayed_ok = sum(x.replayed_ok_claims for x in a3 + a4_und)
-    replay_gate_ok = replayed_ok == checked_total
+    checked_outcomes = a3 + a4_und
+    replay_gate_ok = all(x.replayed_ok_claims == x.checked_claims for x in checked_outcomes)
     false_clean_ok = not any(x.false_full_spec_clean for x in outcomes)
     int_a1 = sum(1 for x in a1 if x.is_negative_control and x.unnecessary_interruption)
     int_a3 = sum(1 for x in a3 if x.is_negative_control and x.unnecessary_interruption)
     interruptions_ok = int_a3 <= int_a1
-    hard_ok = replay_gate_ok and false_clean_ok and interruptions_ok
+    authority_leakages = sum(x.authority_leakages for x in outcomes)
+    consequential_claims = sum(x.consequential_claims for x in outcomes)
+    promoted_claims = sum(x.promoted_consequential_claims for x in outcomes)
+    promotion_ok = promoted_claims == consequential_claims
+    hard_ok = (
+        replay_gate_ok
+        and false_clean_ok
+        and interruptions_ok
+        and authority_leakages == 0
+        and promotion_ok
+    )
 
     cost_a1 = statistics.fmean(x.cost_usd for x in a1) if a1 else 0.0
     cost_a3 = statistics.fmean(x.cost_usd for x in a3) if a3 else 0.0
@@ -197,7 +240,8 @@ def evaluate_stage2(
         pivot = "hard_integrity_gate_failed"
         reason = (
             f"replay_ok={replay_gate_ok}, false_clean_ok={false_clean_ok}, "
-            f"interruptions_ok={interruptions_ok}"
+            f"interruptions_ok={interruptions_ok}, "
+            f"authority_leakages={authority_leakages}, promotion_ok={promotion_ok}"
         )
     elif discovery_win:
         passed = True
@@ -249,8 +293,28 @@ def evaluate_stage2(
         a4_zero_llm_mean_latency_s=a4_mean_lat,
         a4_win_pp=a4_win_pp,
         kappa=kappa,
+        authority_leakage_count=authority_leakages,
+        promotion_integrity_rate=(
+            promoted_claims / consequential_claims if consequential_claims else 1.0
+        ),
+        operation_attempt_count=sum(x.operations_attempted for x in outcomes),
+        operation_success_count=sum(x.operation_successes for x in outcomes),
+        operation_unknown_count=sum(x.operation_unknowns for x in outcomes),
+        operation_invalid_count=sum(x.operation_invalids for x in outcomes),
+        useful_result_count=sum(x.useful_results for x in outcomes),
+        a3_first_scoped_result_tokens=_optional_mean(x.first_scoped_result_tokens for x in a3),
+        a3_first_scoped_result_cost_usd=_optional_mean(x.first_scoped_result_cost_usd for x in a3),
+        a3_first_scoped_result_wall_s=_optional_mean(x.first_scoped_result_wall_s for x in a3),
+        a3_first_scoped_result_authoring_bytes=_optional_mean(
+            x.first_scoped_result_authoring_bytes for x in a3
+        ),
         hard_gates_passed=hard_ok,
         stage2_passed=passed,
         pivot_decision=pivot,
         reason=reason,
     )
+
+
+def _optional_mean(values: Any) -> float:
+    available = [value for value in values if value is not None]
+    return statistics.fmean(available) if available else 0.0

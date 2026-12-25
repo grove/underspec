@@ -1,90 +1,134 @@
 ---
 name: underspec
 version: 0.1.0
-description: Verify software specifications for consequential ambiguity, totality holes, contradictions, and weak fixes using ambiguity-preserving translation, concrete witnesses, and deterministic Z3 checks.
+description: Route software claims to scoped Exploratory Probes, owner-approved Ratified Contracts, or explicitly labeled ad-hoc fallback, then preserve replayable evidence.
 ---
 
-# Underspec — Specification Verification Skill
+# Underspec — Computational Reasoning Skill
 
-Use this skill before implementing a specification to surface consequential ambiguities, expose concrete consumer impact, collect owner decisions, and verify revisions. It supports two modes:
+Use Underspec for specification gap-finding and bounded semantic questions. The coding agent may investigate, materialize Formal Models, and draft evidence; only the human Specification owner may approve a Model Trust Gate, finalize Decision Records or reading pins, update a Baseline, or ratify a Contract.
 
-- **Methodology mode (`A1`, no Underspec CLI required):** Apply the Review Method below using ordinary tools (including direct Python/Z3).
-- **Engine-assisted mode (`A3`, with `underspec` CLI):** Apply the exact same Review Method, then encode the model in `underspec.model/v1` and run the deterministic CLI below.
+Select the smallest operation from the **claim to be made**, not from the artifact that happens to be present.
 
-## Review Method (`A1` & `A3`)
+## Claim routing
 
-1. **Clause inventory first:** Extract every normative sentence with verbatim text, file path, line span, and SHA-256 digest before formalizing anything. Never edit the source prose.
-2. **Hard partition (`obligations` vs. `assumptions`):** Keep authoritative requirements separate from modeling bounds, defaults, and environment facts. Never invent defaults inside normative obligations.
-3. **Two-pass competing-reading extraction:** Run a default reading pass, then ask *"what other defensible reading could this clause have?"* Keep distinct readings explicit (disjoint, incomparable, or nested). Never collapse competing readings via `AND` or `OR`.
-4. **Separate Totality from consistency:** Always check `∀x ∈ D: ∃b: S(x, b)` separately from `∃x, b: D(x) ∧ S(x, b)`. A consistent model with no divergence can still have totality holes.
-5. **Respect intentional freedom:** Model owner-approved flexibility as explicit `permitted_variations` (with clause provenance) and evaluate impact through named `observers`. Do not ask owners to settle intentional freedom or silently drop permitted groups.
-6. **Non-collapsible coverage & top-3 questions:** Place every clause in exactly one bucket (`modeled`, `competing_readings`, `abstracted`, `unmodeled_unsupported`, `non_normative`). Present at most **3 prioritized questions** per review, grouped by root decision; state every unmodeled or incomplete gap honestly.
+| Intended claim | Route |
+| --- | --- |
+| Compare compatible candidate semantics for equivalence, refinement, overlap, or disjointness | `compare` on explicitly pinned Probes, Contracts, or mixed subjects |
+| Disprove one named, falsifiable hypothesis | `refute` on one `underspec.probe/v1` |
+| Ask targeted Totality or deterministic conflict-core questions | `inspect`: Probe `totality`; pinned Probe/Contract `mus` |
+| Check Specification faithfulness, an approved revision, durable decision, CI, or regression status | The Ratified Contract workflow: `validate` → `check` / `recheck` → independent `replay` plus owner checkpoints |
+| Rediscover prior records | `lookup`; fresh pointers only by default, and absence is not proof |
+| Turn a supported replay-verified concrete Witness into a portable scenario | `fixture export`, then `fixture validate` |
+| Ask something no supported operation can express | Ad-hoc ordinary tools/direct Python-Z3 only, with explicit provenance and scope |
 
-## CLI Command Sheet (`A3` only)
+Use an **Exploratory Probe** for a bounded, reversible question that does not ask for a full-Specification clean claim, owner approval, or durable authority. Probe assertions need classified origins and explicit scope; hypotheses and environment facts remain Modeling Assumptions. Every Probe result remains agent-authored evidence.
+
+Use the **Ratified Contract** workflow for Specification faithfulness, approved revisions, durable decisions, CI, and regression status. `check` and `recheck` remain the stable durable gates and do not change the two-checkpoint owner loop.
+
+If no supported operation expresses the question, say **ad-hoc** and record the source/provenance, declared scope, and tool. Never call that result Underspec checked, Ratified, owner-approved, or automatic Contract/regression authority.
+
+<!-- shipped-status:start -->
+`validate`, `replay`, `inspect`, `lookup`, `fixture`, `refute`, `compare`, `check`, and `recheck` are shipped. The broad claim of improved end-to-end engineering outcomes remains unproven pending Stage 3.
+<!-- shipped-status:end -->
+
+## Review Method
+
+1. **Clause inventory:** Extract normative prose verbatim with path, line span, and SHA-256 digest.
+2. **Hard partition:** Separate authoritative Obligations from Modeling Assumptions. Do not convert a Probe hypothesis or environment fact into an Obligation by implication.
+3. **Competing Readings:** Run two extraction passes and keep distinct readings explicit; never silently pick the first or combine them with `AND`/`OR`.
+4. **Independent properties:** Check Totality separately from consistency; one does not imply the other.
+5. **Intentional freedom:** Preserve owner-approved `permitted_variations` and evaluate impact through named Observers.
+6. **Coverage and questions:** Assign every Contract clause to one Coverage Ledger bucket and group at most three owner questions by root decision.
+
+## Fresh Probe-to-Contract materialization
+
+<!-- promotion-rule:start -->
+A consequential Probe result is promoted by fresh, one-way materialization—not by changing a flag or editing the Probe in place:
+
+1. Materialize a new/updated `underspec.model/v1` with a complete clause inventory and Coverage Ledger.
+2. Separate Obligations from Modeling Assumptions and state all required Competing Readings/pins.
+3. Regenerate candidate and sanity Witnesses; do not inherit the Probe verdict or Witnesses.
+4. Run `validate`, `check`, and independent `replay` on the fresh materialization.
+5. Complete Model Trust Gate review and owner approval in `underspec.decisions/v1`, then let the owner finalize decisions, pins, and any Baseline update.
+
+Retain the Probe only as an audit link. It contributes no inherited verification, result, digest, or approval.
+<!-- promotion-rule:end -->
+
+## CLI Command Sheet
 
 Invoke via `uv run underspec` (in-repo) or `uvx --from git+https://github.com/grove/underspec@<tag> underspec`. Zero network calls; JSON stdout (`underspec.result/v1`).
+
+Canonical artifacts are `underspec.model/v1`, `underspec.probe/v1`, `underspec.decisions/v1`, `underspec.witness/v1`, `underspec.fixture/v1`, and `underspec.lookup/v1`.
 
 <!-- cli-spec:start -->
 | Command | Signature & flags |
 | --- | --- |
 | `--version` | `underspec --version` |
-| `validate` | `underspec validate <model.json> [--skip-source-check]` |
-| `replay` | `underspec replay <model.json> <witness.json>... [--allow-digest-mismatch]` |
-| `check` | `underspec check <model.json> [--decisions <file>] [--reading <group>=<id> ...] [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] [--max-profiles 16] [--max-witnesses 50] [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt] [--skip-source-check]` |
-| `recheck` | `underspec recheck <baseline.json> <revised.json> [--baseline-reading <group>=<id> ...] [--reading <group>=<id> ...] [--decisions <file>] [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] [--max-profiles 16] [--max-witnesses 50] [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt] [--skip-source-check]` |
+| `validate` | `underspec validate <model> [--skip-source-check]` |
+| `replay` | `underspec replay <model> <witnesses>... [--allow-digest-mismatch] [--right <right>]` |
+| `inspect` | `underspec inspect <target> <query> [--decisions <file>] [--reading <group>=<id> ...] [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] [--max-witnesses 50] [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt]` |
+| `check` | `underspec check <model> [--decisions <file>] [--reading <group>=<id> ...] [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] [--max-profiles 16] [--max-witnesses 50] [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt] [--skip-source-check]` |
+| `recheck` | `underspec recheck <baseline> <revised> [--baseline-reading <group>=<id> ...] [--reading <group>=<id> ...] [--decisions <file>] [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] [--max-profiles 16] [--max-witnesses 50] [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt] [--skip-source-check]` |
+| `lookup` | `underspec lookup [--model-id <id>] [--kind <kind>] [--source-clause <id>] [--subject-digest <digest>] [--source-class audit\|cache] [--mode contract\|probe\|mixed] [--authority <authority>] [--freshness fresh\|stale\|missing\|unverifiable] [--include-stale]` |
+| `fixture export` | `underspec fixture export <source> --out <out>` |
+| `fixture validate` | `underspec fixture validate <fixture>` |
+| `fixture validate-adapter` | `underspec fixture validate-adapter <fixture> <adapter_result>` |
+| `refute` | `underspec refute <target> --assertion <id> [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt]` |
+| `compare` | `underspec compare <left> <right> [--left-decisions <file>] [--right-decisions <file>] [--left-reading <group>=<id> ...] [--right-reading <group>=<id> ...] [--left-observer <id>] [--right-observer <id>] [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt]` |
 <!-- cli-spec:end -->
 
-### Exit Codes (Non-Collapsible)
+`replay` accepts a Probe or Formal Model as `<model>` and uses `--right` for a comparison Witness. `compare` requires an approved `decisions.json` for each Formal Model side; Probe sides never take one. `inspect totality` uses a Probe; `inspect mus` also accepts a Formal Model with explicit readings and preserves its model-only or Ratified authority.
 
-- `0` (`valid` / `clean` / `replay_ok`): Bounded clean result; check `clean_scope` (`"full_spec"` vs. `"model_only"`) and `full_spec_clean_eligible`.
-- `10` (`findings`): Verified findings (`divergence`, `totality_hole`, `inconsistent`, `reading_conflict`, `consumer_assumption_violated`, `regression`, or `replay_failed`).
-- `20` (`incomplete`): `solver_unknown`, `timeout`, `profile_cap_exceeded`, `bounds_truncated`, or `source_prose_drifted`. **Never report exit `20` as clean.**
-- `2` (`input_error`): Schema/expression/provenance error, invalid/mismatched/unpinned reading comparison, digest mismatch on `replay`, or missing requested `cvc5`.
-- `1` (`internal_error`): Unexpected tool crash.
+## Exit Codes (Non-Collapsible)
 
-## Two-Checkpoint Owner Loop & Persistence
+<!-- exit-spec:start -->
+| Code | Meaning |
+| --- | --- |
+| `0` | Command-complete. A Probe-involved no-finding means only “no counterexample/finding in the declared Probe scope”; `lookup` may validly return zero matches, and `fixture validate` proves only fixture integrity. Never infer `clean`, full-Specification clean, checked, Ratified, or owner approval from Probe/utility exit `0`. |
+| `10` | Replayable positive semantic evidence was found. Preserve Probe/Contract/mixed authority; do not turn a Probe finding into durable status. |
+| `20` | Incomplete: `UNKNOWN`, timeout, truncated/out-of-bounds work, or prose drift. Never convert it into equivalence, disjointness, non-refutation, a clean claim, or a historical-absence claim. |
+| `2` | Input, schema, provenance, pin, interface, digest, or mode/authority error. |
+| `1` | Unexpected internal tool failure. |
+<!-- exit-spec:end -->
 
-Committed layout under `.underspec/<model_id>/`: `model.json` (sole mathematical source of truth), `decisions.json` (CODEOWNERS-protectable owner ledger), optional `baseline.json`, and curated `witnesses/*.json`. Ephemeral `--out` bundles go in gitignored `.underspec/out/<model_id>/`.
+## Authority-safe reporting
 
-1. **Checkpoint 1 — Model Trust Gate:** Share `<out>/trust_gate.md` (Coverage & Assumption Card, Clause Provenance Table with deterministic template-English, Sanity Witness Pack, conflict core mapping) before treating any verdict as owner-reviewed.
-2. **Checkpoint 2 — Clarification & Revision:** Ask at most 3 concrete questions using replayed witnesses. After the owner approves `decisions.json` / prose edits / `baseline.json`, re-run `recheck` against `baseline.json` (passing `--baseline-reading` when resolving an open competing reading).
+<!-- claim-wording:start -->
+| Trap | Safe output | Never say |
+| --- | --- | --- |
+| Probe exit `0` | “No counterexample/no focused finding was found in the declared Probe scope.” | “clean,” “checked,” “Ratified,” “full-spec clean,” or owner-approved |
+| Mixed comparison | “The relation holds for these pinned subjects; the Probe side remains agent-authored and scoped, the Contract side keeps its authority.” | “both sides are Ratified” or “the comparison ratified the Probe” |
+| Refutation exit `0` | “No counterexample to the named assertion was found in the declared Probe scope.” | “the assertion is true,” “proven,” or “non-refuted contract” |
+| Ad-hoc fallback | “Ad-hoc result; scope: …; provenance: …; tool: … .” | “Underspec checked,” “Ratified,” owner-approved, or automatic regression authority |
+| Attempted in-place promotion | “Materialize a fresh Formal Model and recompute; the Probe is an audit link only.” | “promoted by changing mode,” “verified by inherited Probe result,” or owner self-approval |
+<!-- claim-wording:end -->
 
-## Anti-Patterns (Never Do These)
+For `UNKNOWN`, report the incomplete reason and declared scope, then stop or narrow explicitly. For `lookup`, report “no fresh match” rather than “no decision exists.” For `fixture`, preserve every subject and exact lineage; do not select a normative implementation. `inspect mus` and witnessless results do not yield concrete test Fixtures.
 
-- Never silently pin a `competing_readings` group to its first entry.
-- Never treat exit `20` (`incomplete`), timeouts, or `model_only` clean results as `full_spec` clean.
-- Never overwrite owner-approved `trust_gate`, `baseline.json`, `pinned_readings`, or finalized `dispositions[]` in `decisions.json` (draft pending entries only).
-- Never invent silent defaults inside `obligations[]` or treat unmodeled clauses as absent.
-- Never claim a finding is `checked` unless it passed standalone O(1) `underspec replay`.
+## Two-Checkpoint Owner Loop
 
-## Examples
+Committed layout: `.underspec/<model_id>/model.json`, CODEOWNERS-protectable `decisions.json`, optional owner-approved `baseline.json`, and curated `witnesses/*.json`. Ephemeral evidence remains under gitignored `.underspec/out/`.
 
-**Zero-LLM CI / revision loop:**
+1. **Checkpoint 1 — Model Trust Gate:** Present Coverage & Assumption Card, Clause Provenance Table, Sanity Witness Pack, and conflict-core mapping before treating a Contract verdict as owner-reviewed.
+2. **Checkpoint 2 — Clarification & Revision:** Ask at most three owner questions, let the owner approve dispositions/pins/Baseline, then run `recheck`.
+
+Agents may draft pending entries and evidence, but may not overwrite an approved trust gate, Baseline, pinned readings, or finalized dispositions.
+
+## Anti-Patterns
+
+- Do not route from file presence; route from the intended claim.
+- Do not silently pin a Competing Reading, rename/coerce comparison interfaces, or let a Probe side inherit Contract authority.
+- Do not convert `UNKNOWN`, timeout, out-of-bounds, or interrupted work into a relation, non-refutation, or clean claim.
+- Do not call a finding checked until its positive concrete Witness passed standalone O(1) `replay`.
+- Do not treat `.underspec/index.json`, `lookup`, or a Fixture as a second authority plane.
+- Do not let a Fixture or external adapter choose a behavior, execute an application, or change its source verdict.
+
+## Zero-LLM revision loop
 
 ```sh
 underspec validate .underspec/resume/model.json
 underspec replay   .underspec/resume/model.json .underspec/resume/witnesses/*.json
 underspec check    .underspec/resume/model.json --decisions .underspec/resume/decisions.json --out .underspec/out/resume
 underspec recheck  .underspec/resume/baseline.json .underspec/resume/model.json --baseline-reading CR_boundary=strict
-```
-
-**Minimal `underspec.model/v1` clause & competing-reading snippet:**
-
-```json
-{
-  "schema_version": "underspec.model/v1",
-  "id": "discount-v1",
-  "title": "Order discount",
-  "clauses": [{"id": "R1", "text": "Apply 20% discount and $10 voucher."}],
-  "inputs": {"total": {"type": "int", "values": [100]}},
-  "behavior": {"charge": {"type": "int", "min": 0, "max": 100}},
-  "obligations": [{"id": "R1_nonneg", "source_clauses": ["R1"], "expr": "b.charge >= 0"}],
-  "competing_readings": [{
-    "id": "CR_order", "source_clauses": ["R1"],
-    "readings": [
-      {"id": "pct_first", "expr": "b.charge == div(x.total * 4, 5) - 10"},
-      {"id": "voucher_first", "expr": "b.charge == div((x.total - 10) * 4, 5)"}
-    ]
-  }]
-}
 ```

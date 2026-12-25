@@ -1,8 +1,8 @@
 # Underspec
 
-**Find the gaps in your specification before they become bugs in your software.**
+**A local computational reasoning companion for AI software engineers.**
 
-Underspec aims to make software specifications precise, consistent and sufficiently complete for their intended purpose, before humans or AI agents implement them.
+Underspec lets coding agents frame bounded semantic questions as replayable solver evidence, compare candidate readings or revisions, refute hypotheses, and persist owner-approved contract decisions—without deciding author intent. Specification gap-finding remains its flagship workload.
 
 In specification-driven development, the specification is the source of truth. As coding agents take on more implementation work, an ambiguous or incomplete specification can lead to software that passes every test yet behaves differently from what its authors intended.
 
@@ -22,7 +22,23 @@ Underspec combines AI-assisted interpretation of specifications with determinist
 
 The aim is to make specification verification a routine part of agentic software development, alongside testing and static analysis. A good specification settles the decisions that matter while leaving room for legitimate implementation choices.
 
-The first product is a **local CLI + compact Agent Skill (`SKILL.md`)** backed by a thin Python library (no MCP server in the MVP), used before implementation begins. The skill teaches the review methodology and can work without Underspec; the engine adds systematic Z3-based verification, O(1) concrete witness replay, provenance/coverage tracking, and zero-LLM revision checks. Neither the skill nor the engine gets to settle the author's intent.
+Underspec is a **local CLI + compact Agent Skill (`SKILL.md`)** backed by a thin Python library. The coding agent may investigate and draft evidence; the human specification owner remains the sole authority for intent, Model Trust Gate approval, finalized Decision Records, pinned authority, Baselines, and ratification.
+
+<!-- shipped-status:start -->
+### Shipped claim routes
+
+| Status | Commands | Intended claim |
+| --- | --- | --- |
+| Stable Ratified Contract gates | `validate`, `replay`, `check`, `recheck` | Specification faithfulness, approved revisions, durable decisions, CI, and regression status |
+| Shipped focused capabilities | `inspect`, `refute`, `compare` | Bounded, reversible evidence within an explicit Exploratory Probe scope, or explicitly mixed/Contract comparisons |
+| Shipped evidence utilities | `lookup`, `fixture` | Fresh pointer discovery and portable, replay-derived scenarios; neither creates Contract authority |
+
+The broader claim that the companion improves end-to-end engineering outcomes remains a settled direction, not shipped evidence; Stage 3 must test it.
+<!-- shipped-status:end -->
+
+Route by the intended claim, not by whether an Underspec file already exists. Use an **Exploratory Probe** for a bounded hypothesis test, the **Ratified Contract** workflow for Specification faithfulness or durable status, and ordinary tools only as explicitly labeled **ad-hoc** fallback when the supported operations cannot express the question.
+
+A consequential Probe never becomes a Ratified Contract by changing a mode flag or editing it in place. Materialize a fresh Formal Model, complete the clause inventory and Coverage Ledger, separate Obligations from Modeling Assumptions, regenerate candidate and sanity Witnesses, then rerun `validate`, `check`, and independent `replay` before Model Trust Gate review and owner approval. The Probe is retained only as an audit link; it contributes no inherited result or approval.
 
 ## Why not just use a coding agent?
 
@@ -58,7 +74,7 @@ exists input, behaviorA, behaviorB:
     and observe(input, behaviorA) != observe(input, behaviorB)
 ```
 
-A solver can discover the input and both behaviors automatically. A checked witness demonstrates that the formalized rules allow a consequential difference. A completed negative result excludes that difference within the stated model and scope. Feasibility must be checked separately.
+A solver can discover the input and both behaviors automatically. A replay-verified Witness demonstrates that the formalized rules allow a consequential difference. A completed Contract negative result excludes that difference within the stated Formal Model and scope; a Probe negative remains scoped to its declared Probe. Feasibility must be checked separately.
 
 The initial engine uses **[Z3](https://github.com/Z3Prover/z3)** (`z3-solver`) over lowered **SMT-LIB 2** (with optional **cvc5** `UNSAT` cross-checking via an external binary) and an **O(1) pure-AST concrete witness evaluator** decoupled from any enumerator. An exhaustive enumerator is kept strictly as a small-domain differential test oracle. Underspec compiles a thin JSON declarative envelope (`underspec.model/v1`) with strictly parsed pure expressions into a canonical typed JSON AST (for hashing and replay) and SMT-LIB 2 (for solving) across seven primitives:
 
@@ -76,7 +92,7 @@ This is related to [Specular](https://github.com/specular-org/Specular), which a
 
 See the [MVP architecture & concrete specification](docs/architecture.md), [formal analysis semantics](docs/analysis.md), [glossary](GLOSSARY.md), and [architecture decision records](docs/adr/).
 
-**Status** · MVP implemented on `main` (`validate`, `replay`, `check`, `recheck` + single-source [`skills/underspec/SKILL.md`](skills/underspec/SKILL.md) + Stage 1 / Stage 2 harnesses under [`eval/`](eval/)). Run in-repo with `uv run underspec` (or pre-PyPI via `uvx --from git+https://github.com/grove/underspec@<tag> underspec`). You can also [run the worked example](examples/resume.md) with Python's standard library or run the [adversarial corpus oracle](benchmarks/corpus/README.md) with `python3 benchmarks/corpus/verify_corpus.py`.
+**Delivery** · Run the local CLI in-repo with `uv run underspec` (or pre-PyPI via `uvx --from git+https://github.com/grove/underspec@<tag> underspec`) and the single-source [`skills/underspec/SKILL.md`](skills/underspec/SKILL.md). You can also [run the worked example](examples/resume.md) with Python's standard library or run the [adversarial corpus oracle](benchmarks/corpus/README.md) with `python3 benchmarks/corpus/verify_corpus.py`.
 
 ## Would you send event 7 again?
 
@@ -110,9 +126,10 @@ If replay is intentional, the subscriber may need to ignore duplicates. A client
 ## How a review would work
 
 1. **Read the contract.** Start with a Markdown spec. Use selected tests and callers to understand consequences. Keep their assumptions visible.
-2. **Find a disagreement.** Hold the inputs fixed and search for two allowed outcomes. Show the exact clauses, the smallest useful example found and what changes for the caller.
-3. **Record the decision.** Approve a rule, explicitly allow both outcomes or leave the question open.
-4. **Check the edit.** Replay the example and nearby cases. Verify that the new rule still permits the intended behavior and excludes the unwanted one.
+2. **Choose the claim route.** Use a Probe for a bounded reversible question, the Contract workflow for durable or Specification-level status, or label unsupported work ad-hoc with its scope and provenance.
+3. **Find a disagreement.** Hold the inputs fixed and search for two allowed outcomes. Show the exact clauses, the smallest useful example found and what changes for the caller.
+4. **Record the decision.** The owner approves a rule, explicitly allows both outcomes or leaves the question open.
+5. **Check the edit.** Replay the example and nearby cases. Verify that the new rule still permits the intended behavior and excludes the unwanted one.
 
 The checker must independently validate any proposed disagreement and recheck approved decisions against the revised model. People still decide whether the model captures their intent. Finding no disagreement within a search limit gives no guarantee beyond that limit.
 

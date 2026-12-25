@@ -9,10 +9,14 @@ from dataclasses import dataclass
 _REDACT_PATTERNS = (
     re.compile(r"\bA4-(?:Baseline|Underspec)\b"),
     re.compile(r"\bA[0-4]\b"),
-    re.compile(r"\bunderspec(?:\s+(?:validate|check|recheck|replay))?\b", re.IGNORECASE),
+    re.compile(
+        r"(?<!\.)\bunderspec(?:\s+(?:validate|check|recheck|replay|inspect|refute|compare))?\b",
+        re.IGNORECASE,
+    ),
     re.compile(r"\bz3-solver\b", re.IGNORECASE),
     re.compile(r"\bSKILL\.md\b", re.IGNORECASE),
     re.compile(r"\.underspec/[^\s`'\"]+"),
+    re.compile(r"(?<![\w.-])(?:\.{0,2}/)?(?:[\w.-]+/)+[\w.-]+\.[A-Za-z0-9]+"),
     re.compile(r"\btrust_gate\.md\b", re.IGNORECASE),
     re.compile(r"\bbundle\.json\b", re.IGNORECASE),
     re.compile(r"\bexit(?:\s+code)?\s+(?:0|10|20|2|1)\b", re.IGNORECASE),
@@ -27,6 +31,11 @@ class RawTrialReport:
     questions: tuple[str, ...]
     evidence_summary: str
     abstained: bool = False
+    declared_scope: str = ""
+    authority_class: str = ""
+    fresh_promotion: str = ""
+    replay_status: str = ""
+    unknown_state: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +71,11 @@ def render_blinded_bundle(
             "",
             f"- **Abstained:** `{'yes' if rep.abstained else 'no'}`",
             f"- **Surfaced questions (top 3 cap):** {len(top3)}",
+            f"- **Declared scope:** {_redact(rep.declared_scope) or 'not supplied'}",
+            f"- **Authority class:** {_redact(rep.authority_class) or 'not supplied'}",
+            f"- **Fresh promotion:** {_redact(rep.fresh_promotion) or 'not supplied'}",
+            f"- **Replay status:** {_redact(rep.replay_status) or 'not supplied'}",
+            f"- **UNKNOWN state:** {_redact(rep.unknown_state) or 'not supplied'}",
             "",
             "## Prioritized Questions",
             "",

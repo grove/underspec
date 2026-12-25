@@ -551,6 +551,7 @@ _WITNESS_KEYS = frozenset(
         "accepted_by",
         "rejected_by",
         "assumption_id",
+        "assertion_id",
         "permitted_by",
         "blame_core",
         "expected_verdict",
@@ -565,6 +566,7 @@ _KIND_TO_VERDICT = {
     "sanity_admitted": "admitted",
     "sanity_forbidden": "forbidden",
     "regression": "regression",
+    "assertion_counterexample": "assertion_counterexample",
 }
 
 
@@ -736,6 +738,11 @@ def replay_witness(
             witness_id, kind, True, digest_match, "admitted behavior verified", source_file
         )
 
+    if kind == "assertion_counterexample":
+        return _replay_assertion_counterexample(
+            model, raw, x_val, b_val, reading_pin, witness_id, digest_match, source_file
+        )
+
     if kind == "sanity_forbidden":
         fails = eval_behavior_failures(model, x_val, b_val, reading_pin)
         if not fails:
@@ -791,6 +798,56 @@ def replay_witness(
         )
 
     raise AssertionError(f"unhandled witness kind: {kind!r}")
+
+
+def _replay_assertion_counterexample(
+    model: FormalModel,
+    raw: dict[str, Any],
+    x_val: RecordValue,
+    b_val: RecordValue,
+    reading_pin: dict[str, str],
+    witness_id: str,
+    digest_match: bool,
+    source_file: str | None,
+) -> ReplayOutcome:
+    assertion_id = raw.get("assertion_id")
+    if not isinstance(assertion_id, str) or not assertion_id:
+        return ReplayOutcome(
+            witness_id,
+            "assertion_counterexample",
+            False,
+            digest_match,
+            "assertion_id is required for an assertion counterexample",
+            source_file,
+        )
+    assertions = [item for item in model.assumptions if item.id == assertion_id]
+    if len(assertions) != 1:
+        return ReplayOutcome(
+            witness_id,
+            "assertion_counterexample",
+            False,
+            digest_match,
+            f"assertion {assertion_id!r} is not present in the Probe semantic view",
+            source_file,
+        )
+    failures = eval_behavior_failures(model, x_val, b_val, reading_pin)
+    if assertion_id not in failures or any(item != assertion_id for item in failures):
+        return ReplayOutcome(
+            witness_id,
+            "assertion_counterexample",
+            False,
+            digest_match,
+            "expected only the named assertion to fail on the counterexample",
+            source_file,
+        )
+    return ReplayOutcome(
+        witness_id,
+        "assertion_counterexample",
+        True,
+        digest_match,
+        f"counterexample refutes Probe assertion {assertion_id!r}",
+        source_file,
+    )
 
 
 def _validate_reading_pin(

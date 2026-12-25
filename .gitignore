@@ -11,6 +11,7 @@ build/
 
 # Underspec ephemeral evidence bundles
 .underspec/out/
+.underspec/index.json
 
 # OS / editor
 .DS_Store

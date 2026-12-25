@@ -1,0 +1,748 @@
+"""Focused tests for the disposable pointer-only Knowledge Index."""
+
+from __future__ import annotations
+
+import json
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from underspec import __version__
+from underspec.cli import main
+from underspec.compare import compare_subjects
+from underspec.drift import normalized_prose_sha256
+from underspec.errors import UnderspecError
+from underspec.fixture import export_fixture
+from underspec.index import lookup_index, query_index, rebuild_index
+from underspec.model import load_model_file, validate_model
+from underspec.probe import load_probe_file
+from underspec.solver import SolverConfig
+from underspec.typesys import sha256_json
+
+
+def _write_json(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def _fixture(tmp_path: Path) -> tuple[Path, dict[str, Any]]:
+    model_dir = tmp_path / ".underspec" / "demo"
+    spec = "# Contract\nInput must be a positive one.\nOutput must report success.\n"
+    (tmp_path / "spec.md").write_text(spec, encoding="utf-8")
+    raw: dict[str, Any] = {
+        "schema_version": "underspec.model/v1",
+        "id": "demo",
+        "title": "Index fixture",
+        "source_file": "../../spec.md",
+        "clauses": [
+            {
+                "id": "R1",
+                "text": "Input must be a positive one.",
+                "file": "../../spec.md",
+                "line_start": 2,
+                "line_end": 2,
+                "sha256": normalized_prose_sha256("Input must be a positive one."),
+            },
+            {
+                "id": "R2",
+                "text": "Output must report success.",
+                "file": "../../spec.md",
+                "line_start": 3,
+                "line_end": 3,
+                "sha256": normalized_prose_sha256("Output must report success."),
+            },
+        ],
+        "inputs": {"n": {"type": "int", "values": [1]}},
+        "behavior": {"ok": {"type": "bool"}},
+        "assumptions": [{"id": "A_positive", "source_clauses": ["R1"], "expr": "x.n == 1"}],
+        "obligations": [{"id": "O_success", "source_clauses": ["R2"], "expr": "b.ok"}],
+    }
+    model = validate_model(raw)
+    _write_json(model_dir / "model.json", raw)
+    _write_json(model_dir / "baseline.json", raw)
+    _write_json(
+        model_dir / "witnesses" / "w_success.json",
+        {
+            "schema_version": "underspec.witness/v1",
+            "witness_id": "w_success",
+            "model_ast_digest": model.model_ast_digest,
+            "reading_pin": {},
+            "kind": "sanity_admitted",
+            "input": {"n": 1},
+            "behavior": {"ok": True},
+            "expected_verdict": "admitted",
+        },
+    )
+    clause_digests = {clause["id"]: clause["sha256"] for clause in raw["clauses"]}
+    _write_json(
+        model_dir / "decisions.json",
+        {
+            "schema_version": "underspec.decisions/v1",
+            "model_id": "demo",
+            "trust_gate": {
+                "status": "approved",
+                "approved_by": "@owner",
+                "approved_at": "2026-12-25T12:00:00Z",
+                "model_ast_digest": model.model_ast_digest,
+                "source_clauses_digest": model.source_clauses_digest,
+                "source_file_sha256": normalized_prose_sha256(spec),
+                "reviewed_clauses": [
+                    {"clause_id": clause_id, "sha256": digest}
+                    for clause_id, digest in clause_digests.items()
+                ],
+            },
+            "pinned_readings": {},
+            "dispositions": [
+                {
+                    "id": "d_r1",
+                    "target_kind": "assumption",
+                    "target_id": "A_positive",
+                    "action": "accept_assumption",
+                    "source_clauses": ["R1"],
+                    "clause_digests": {"R1": clause_digests["R1"]},
+                    "owner": "@owner",
+                    "decided_at": "2026-12-25T12:00:00Z",
+                    "rationale": "Positive input is required.",
+                    "witness_refs": ["w_success"],
+                },
+                {
+                    "id": "d_r2",
+                    "target_kind": "finding",
+                    "target_id": "O_success",
+                    "action": "clarify_prose",
+                    "source_clauses": ["R2"],
+                    "clause_digests": {"R2": clause_digests["R2"]},
+                    "owner": "@owner",
+                    "decided_at": "2026-12-25T12:00:00Z",
+                    "rationale": "Success response is required.",
+                    "witness_refs": [],
+                },
+            ],
+            "regression_witnesses": [
+                {
+                    "witness_id": "w_success",
+                    "file": "witnesses/w_success.json",
+                    "origin": "trust_gate_sanity",
+                    "expected_verdict": "admitted",
+                    "linked_disposition_id": "d_r1",
+                }
+            ],
+        },
+    )
+    return model_dir, raw
+
+
+def _probe_raw() -> dict[str, Any]:
+    return {
+        "schema_version": "underspec.probe/v1",
+        "id": "cache-probe",
+        "title": "Cache probe",
+        "inputs": {"n": {"type": "int", "values": [1]}},
+        "behavior": {"ok": {"type": "bool"}},
+        "assertions": [
+            {
+                "id": "success",
+                "scope": "one admitted input",
+                "expr": "b.ok",
+                "origins": [
+                    {
+                        "kind": "agent_hypothesis",
+                        "id": "success-hypothesis",
+                        "text": "Output reports success.",
+                    }
+                ],
+            }
+        ],
+    }
+
+
+def _operation_artifacts(
+    out_dir: Path,
+    subjects: list[dict[str, Any]],
+    *,
+    operation: dict[str, Any],
+    mode: str,
+    witness_files: dict[str, str] | None = None,
+) -> tuple[Path, Path]:
+    import z3
+
+    bounds = {
+        "random_seed": 0,
+        "timeout_ms": 10_000,
+        "max_seconds": 60.0,
+        "cross_check": None,
+    }
+    common = {
+        "tool_version": __version__,
+        "status": "no_finding",
+        "exit_code": 0,
+        "incomplete_reasons": [],
+        "findings": [],
+        "operation": operation,
+        "subjects": subjects,
+    }
+    summary = {
+        "schema_version": "underspec.result/v1",
+        **common,
+        "bundle_path": str(out_dir),
+        "solver_policy": bounds,
+    }
+    bundle = {
+        "schema_version": "underspec.bundle/v1",
+        **common,
+        "z3_version": str(z3.get_version_string()),
+        "cvc5_version": None,
+        "solver_params": bounds,
+        "witness_files": witness_files or {},
+    }
+    _write_json(out_dir / "summary.json", summary)
+    _write_json(out_dir / "bundle.json", bundle)
+    return out_dir / "summary.json", out_dir / "bundle.json"
+
+
+def test_rebuild_is_deterministic_pointer_only_and_resists_index_tampering(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model_dir, _ = _fixture(tmp_path)
+    from underspec import solver
+
+    def fail_solver(*_args: object, **_kwargs: object) -> None:
+        raise AssertionError("solver invocation")
+
+    monkeypatch.setattr(solver.SolverSession, "__init__", fail_solver)
+
+    index = rebuild_index(tmp_path)
+    index_path = tmp_path / ".underspec" / "index.json"
+    first = index_path.read_bytes()
+    assert rebuild_index(tmp_path) == index
+    assert index_path.read_bytes() == first
+    assert {record["kind"] for record in index["records"]} == {
+        "formal_model",
+        "baseline",
+        "modeling_assumption",
+        "decision_record",
+        "witness",
+    }
+    assert all(record["locator"].startswith(".underspec/") for record in index["records"])
+    pointer_json = json.dumps(index["records"])
+    assert "Positive input is required." not in pointer_json
+    assert "Input must be a positive one." not in pointer_json
+    assert '"behavior"' not in pointer_json
+    model_record = next(record for record in index["records"] if record["kind"] == "formal_model")
+    for query in (
+        {"model_id": "demo"},
+        {"subject_digest": model_record["subject_digest"]},
+        {"source_class": "audit"},
+        {"mode": "contract"},
+        {"authority": "owner_decided"},
+        {"freshness": "fresh"},
+    ):
+        assert lookup_index(tmp_path, query)["count"] > 0
+
+    canonical_paths = {
+        path: path.read_bytes()
+        for path in (
+            model_dir / "model.json",
+            model_dir / "baseline.json",
+            model_dir / "decisions.json",
+            model_dir / "witnesses" / "w_success.json",
+        )
+    }
+    tampered = json.loads(first)
+    assumption = next(
+        record for record in tampered["records"] if record["kind"] == "modeling_assumption"
+    )
+    assumption["authority"] = "ratified"
+    tampered["generation"]["records_digest"] = sha256_json(tampered["records"])
+    _write_json(index_path, tampered)
+
+    result = lookup_index(tmp_path, {"record_kind": "assumption"})
+    repaired_assumption = result["records"][0]
+    assert repaired_assumption["authority"] == "agent_authored"
+    assert index_path.read_bytes() == first
+    assert {path: path.read_bytes() for path in canonical_paths} == canonical_paths
+
+
+def test_lookup_defaults_fresh_and_applies_clause_granular_drift(tmp_path: Path) -> None:
+    model_dir, _ = _fixture(tmp_path)
+    spec_path = tmp_path / "spec.md"
+    spec_path.write_text(
+        "# Contract\n\nInput must be a positive one.\nOutput must report success.\n",
+        encoding="utf-8",
+    )
+
+    shifted = lookup_index(tmp_path, {"record_kind": "decision"})
+    assert shifted["count"] == 2
+    assert all(record["freshness"] == "fresh" for record in shifted["records"])
+
+    spec_path.write_text(
+        "# Contract\n\nInput must be exactly one.\nOutput must report success.\n",
+        encoding="utf-8",
+    )
+    assert lookup_index(tmp_path, {"source_clause": "R1"})["count"] == 0
+    stale_r1 = lookup_index(
+        tmp_path,
+        {"source_clause": "R1"},
+        include_stale=True,
+    )
+    assert stale_r1["records"]
+    assert all(record["freshness"] == "stale" for record in stale_r1["records"])
+
+    fresh_r2 = lookup_index(
+        tmp_path,
+        {"source_clause": "R2", "record_kind": "decision"},
+    )
+    assert fresh_r2["count"] == 1
+    assert fresh_r2["records"][0]["artifact_relative_id"] == "d_r2"
+    assert (model_dir / "decisions.json").is_file()
+
+
+def test_lookup_reports_missing_unverifiable_and_zero_matches(tmp_path: Path) -> None:
+    _fixture(tmp_path)
+    witness_path = tmp_path / ".underspec" / "demo" / "witnesses" / "w_success.json"
+    witness_path.unlink()
+
+    hidden = lookup_index(tmp_path, {"record_kind": "witness"})
+    assert hidden["count"] == 0
+    missing = lookup_index(tmp_path, {"record_kind": "witness"}, include_stale=True)
+    assert missing["count"] == 1
+    assert missing["records"][0]["freshness"] == "missing"
+    assert missing["records"][0]["reuse_eligible"] is False
+
+    model = validate_model(
+        json.loads((tmp_path / ".underspec" / "demo" / "model.json").read_text(encoding="utf-8"))
+    )
+    _write_json(
+        witness_path,
+        {
+            "schema_version": "underspec.witness/v1",
+            "witness_id": "w_success",
+            "model_ast_digest": model.model_ast_digest,
+            "reading_pin": {},
+            "kind": "sanity_admitted",
+            "input": {"n": 1},
+            "behavior": {"ok": False},
+            "expected_verdict": "admitted",
+        },
+    )
+    invalid_replay = lookup_index(
+        tmp_path,
+        {"record_kind": "witness"},
+        include_stale=True,
+    )
+    assert invalid_replay["records"][0]["freshness"] == "unverifiable"
+
+    no_match = lookup_index(tmp_path, {"model_id": "other"})
+    assert no_match["status"] == "ok"
+    assert no_match["exit_code"] == 0
+    assert no_match["count"] == 0
+
+
+def test_invalid_filters_source_and_tampered_document_are_rejected(tmp_path: Path) -> None:
+    model_dir, _ = _fixture(tmp_path)
+    with pytest.raises(UnderspecError, match="unknown lookup filter"):
+        lookup_index(tmp_path, {"approval": "yes"})
+    with pytest.raises(UnderspecError, match="invalid authority"):
+        lookup_index(tmp_path, {"authority": "oracle"})
+
+    document = rebuild_index(tmp_path)
+    document["records"][0]["locator"] += "-tampered"
+    with pytest.raises(UnderspecError, match="does not match"):
+        query_index(document)
+
+    (model_dir / "model.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(UnderspecError):
+        rebuild_index(tmp_path)
+
+
+def test_discovers_cache_records_and_reuses_only_exact_dependencies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    model_dir, _ = _fixture(tmp_path)
+    probe_path = model_dir / "probes" / "cache-probe.json"
+    probe_raw = _probe_raw()
+    _write_json(probe_path, probe_raw)
+    from underspec.probe import validate_probe
+
+    probe = validate_probe(probe_raw)
+    out_dir = tmp_path / ".underspec" / "out" / "cache-probe-inspect"
+    subjects = [
+        {
+            "schema_version": "underspec.probe/v1",
+            "id": probe.id,
+            "mode": "probe",
+            "authority": "agent_authored",
+            "digest": probe.probe_digest,
+            "reading_pin": {},
+            "observer_pin": "identity",
+        }
+    ]
+    _operation_artifacts(
+        out_dir,
+        subjects,
+        operation={
+            "name": "inspect",
+            "query": "totality",
+            "mode": "probe",
+            "claim": "no_totality_hole_found_in_declared_probe_scope",
+        },
+        mode="probe",
+    )
+    from underspec import solver
+
+    monkeypatch.setattr(
+        solver.SolverSession,
+        "__init__",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("solver invocation")),
+    )
+
+    fresh = lookup_index(tmp_path, {"source_class": "cache", "mode": "probe"})
+    assert fresh["count"] == 3
+    assert {record["kind"] for record in fresh["records"]} == {"probe", "operation_result"}
+    assert all(record["reuse_eligible"] for record in fresh["records"])
+    assert all(record["authority"] != "ratified" for record in fresh["records"])
+    assert "Cache probe" not in json.dumps(fresh["records"])
+    assert "Output reports success." not in json.dumps(fresh["records"])
+    assert "declared_probe_scope" not in json.dumps(fresh["records"])
+
+    changed_probe = deepcopy(probe_raw)
+    changed_probe["assertions"][0]["expr"] = "b.ok == (x.n == 1)"
+    _write_json(probe_path, changed_probe)
+    stale = lookup_index(
+        tmp_path,
+        {"record_kind": "operation_result", "subject_digest": probe.probe_digest},
+        include_stale=True,
+    )
+    assert stale["count"] == 2
+    assert all(record["freshness"] == "stale" for record in stale["records"])
+    assert all(
+        "subject_digest_changed:cache-probe" in record["freshness_reasons"]
+        for record in stale["records"]
+    )
+
+    _write_json(probe_path, probe_raw)
+    bundle_path = out_dir / "bundle.json"
+    bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+    bundle["solver_params"]["timeout_ms"] += 1
+    _write_json(bundle_path, bundle)
+    bound_stale = lookup_index(
+        tmp_path,
+        {"record_kind": "operation_result"},
+        include_stale=True,
+    )
+    assert bound_stale["count"] == 2
+    assert all(record["freshness"] == "stale" for record in bound_stale["records"])
+    assert any(
+        "solver_bounds_mismatch" in reason
+        for record in bound_stale["records"]
+        for reason in record["freshness_reasons"]
+    )
+
+    bundle = json.loads(bundle_path.read_text(encoding="utf-8"))
+    bundle["solver_params"] = {
+        "random_seed": 0,
+        "timeout_ms": 10_000,
+        "max_seconds": 60.0,
+        "cross_check": None,
+    }
+    bundle["z3_version"] = "0.0"
+    _write_json(bundle_path, bundle)
+    version_stale = lookup_index(
+        tmp_path,
+        {"record_kind": "operation_result"},
+        include_stale=True,
+    )
+    assert all(record["freshness"] == "stale" for record in version_stale["records"])
+    assert any(
+        "solver_version_changed" in reason
+        for record in version_stale["records"]
+        for reason in record["freshness_reasons"]
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutation", "reason"),
+    [
+        (lambda data: data["subjects"][0].update({"reading_pin": {"G": "other"}}), "pins"),
+        (
+            lambda data: data["operation"].update({"assertion_id": "different"}),
+            "operation",
+        ),
+        (lambda data: data.update({"tool_version": "old"}), "tool_version"),
+        (
+            lambda data: data.update({"schema_version": "underspec.result/v999"}),
+            "schema",
+        ),
+    ],
+)
+def test_each_operation_dependency_mismatch_is_not_reusable(
+    tmp_path: Path,
+    mutation: Any,
+    reason: str,
+) -> None:
+    model_dir, _ = _fixture(tmp_path)
+    probe_path = model_dir / "probes" / "cache-probe.json"
+    _write_json(probe_path, _probe_raw())
+    from underspec.probe import validate_probe
+
+    probe = validate_probe(_probe_raw())
+    out_dir = tmp_path / ".underspec" / "out" / "cache-probe-refute"
+    subjects = [
+        {
+            "schema_version": "underspec.probe/v1",
+            "id": probe.id,
+            "mode": "probe",
+            "authority": "agent_authored",
+            "digest": probe.probe_digest,
+            "reading_pin": {},
+            "observer_pin": "identity",
+        }
+    ]
+    summary_path, _ = _operation_artifacts(
+        out_dir,
+        subjects,
+        operation={"name": "refute", "assertion_id": "success", "mode": "probe"},
+        mode="probe",
+    )
+    summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    mutation(summary)
+    _write_json(summary_path, summary)
+
+    records = lookup_index(
+        tmp_path,
+        {"record_kind": "operation_result"},
+        include_stale=True,
+    )["records"]
+    assert records
+    assert all(record["freshness"] != "fresh" for record in records)
+    if reason == "pins":
+        assert "reading_pin_mismatch:cache-probe" in records[1]["freshness_reasons"]
+    else:
+        assert any(reason in item for record in records for item in record["freshness_reasons"])
+
+
+def test_discovers_fixture_and_reports_missing_unverifiable_cache_dependencies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import z3
+
+    model_dir, _ = _fixture(tmp_path)
+    model = load_model_file(model_dir / "model.json")
+    witness_path = tmp_path / ".underspec" / "out" / "demo-check" / "witnesses" / "w_success.json"
+    witness = json.loads((model_dir / "witnesses" / "w_success.json").read_text(encoding="utf-8"))
+    _write_json(witness_path, witness)
+    subjects = [
+        {
+            "schema_version": "underspec.model/v1",
+            "id": model.id,
+            "mode": "contract",
+            "authority": "model_only",
+            "digest": model.model_ast_digest,
+            "source_clauses_digest": model.source_clauses_digest,
+            "reading_pin": {},
+            "observer_pin": None,
+        }
+    ]
+    operation = {"id": "check", "assertion_id": None, "mode": "contract"}
+    _operation_artifacts(
+        witness_path.parent.parent,
+        subjects,
+        operation=operation,
+        mode="contract",
+        witness_files={"w_success": "witnesses/w_success.json"},
+    )
+    lineage = {
+        "source_locator": ".underspec/out/demo-check/witnesses/w_success.json",
+        "model_locator": ".underspec/demo/model.json",
+        "operation": {"id": "check", "assertion_id": None},
+        "mode": "contract",
+        "authority": "derived",
+        "tool_version": __version__,
+        "solver": {
+            "z3_version": str(z3.get_version_string()),
+            "cvc5_version": None,
+            "bounds": {
+                "random_seed": 0,
+                "timeout_ms": 10_000,
+                "max_seconds": 60.0,
+                "cross_check": None,
+            },
+        },
+    }
+    fixture = export_fixture(model, witness, lineage=lineage)
+    fixture_path = model_dir / "fixtures" / "w_success.fixture.json"
+    _write_json(fixture_path, fixture)
+    from underspec import solver
+
+    monkeypatch.setattr(
+        solver.SolverSession,
+        "__init__",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("solver invocation")),
+    )
+
+    fresh = lookup_index(tmp_path, {"record_kind": "witness_fixture"})
+    assert fresh["count"] == 1
+    assert fresh["records"][0]["source_class"] == "cache"
+    assert fresh["records"][0]["reuse_eligible"]
+    assert fresh["records"][0]["authority"] == "derived"
+    assert "Positive input is required." not in json.dumps(fresh["records"])
+
+    witness_path.unlink()
+    diagnostic = lookup_index(
+        tmp_path,
+        {"record_kind": "witness_fixture"},
+        include_stale=True,
+    )
+    assert diagnostic["records"][0]["freshness"] == "missing"
+    assert not diagnostic["records"][0]["reuse_eligible"]
+
+    _write_json(witness_path, witness)
+    tampered = json.loads(fixture_path.read_text(encoding="utf-8"))
+    tampered["source_witness"]["behavior"] = {"ok": False}
+    _write_json(fixture_path, tampered)
+    invalid = lookup_index(
+        tmp_path,
+        {"record_kind": "witness_fixture"},
+        include_stale=True,
+    )
+    assert invalid["records"][0]["freshness"] == "unverifiable"
+
+    index = rebuild_index(tmp_path)
+    fixture_record = next(
+        record for record in index["records"] if record["kind"] == "witness_fixture"
+    )
+    fixture_record["authority"] = "ratified"
+    index["generation"]["records_digest"] = sha256_json(index["records"])
+    _write_json(tmp_path / ".underspec" / "index.json", index)
+    repaired = lookup_index(tmp_path, {"record_kind": "witness_fixture"}, include_stale=True)
+    assert repaired["records"][0]["authority"] == "derived"
+
+
+def test_discovers_replay_verified_mixed_probe_contract_fixture(tmp_path: Path) -> None:
+    import z3
+
+    model_dir, _model_raw = _fixture(tmp_path)
+    model = load_model_file(model_dir / "model.json")
+    probe_path = model_dir / "probes" / "cache-probe.json"
+    probe_raw = _probe_raw()
+    probe_raw["assertions"][0]["expr"] = "not b.ok"
+    _write_json(probe_path, probe_raw)
+    probe = load_probe_file(probe_path)
+    comparison = compare_subjects(
+        probe,
+        model,
+        SolverConfig(max_seconds=10.0),
+        left_reading_pin={},
+        right_reading_pin={},
+    )
+    assert comparison.relation == "disjoint"
+    witness = comparison.comparison.witnesses[0]
+    out_dir = tmp_path / ".underspec" / "out" / "mixed-compare"
+    witness_path = out_dir / "witnesses" / f"{witness['witness_id']}.json"
+    _write_json(witness_path, witness)
+    subjects = [
+        {
+            "role": "left",
+            "schema_version": "underspec.probe/v1",
+            "id": probe.id,
+            "mode": "probe",
+            "authority": "agent_authored",
+            "digest": probe.probe_digest,
+            "reading_pin": {},
+            "observer_pin": "identity",
+        },
+        {
+            "role": "right",
+            "schema_version": "underspec.model/v1",
+            "id": model.id,
+            "mode": "contract",
+            "authority": "ratified",
+            "digest": model.model_ast_digest,
+            "source_clauses_digest": model.source_clauses_digest,
+            "reading_pin": {},
+            "observer_pin": "identity",
+        },
+    ]
+    operation = {
+        "id": "compare",
+        "assertion_id": None,
+        "mode": "mixed",
+        "pins_digest": witness["operation_pin_digest"],
+    }
+    _operation_artifacts(
+        out_dir,
+        subjects,
+        operation=operation,
+        mode="mixed",
+        witness_files={witness["witness_id"]: f"witnesses/{witness_path.name}"},
+    )
+    lineage = {
+        "source_locator": f".underspec/out/mixed-compare/witnesses/{witness_path.name}",
+        "subjects": [
+            {"role": "left", "locator": ".underspec/demo/probes/cache-probe.json"},
+            {"role": "right", "locator": ".underspec/demo/model.json"},
+        ],
+        "operation": {"id": "compare", "assertion_id": None},
+        "mode": "mixed",
+        "authority": "mixed",
+        "tool_version": __version__,
+        "solver": {
+            "z3_version": str(z3.get_version_string()),
+            "cvc5_version": None,
+            "bounds": {
+                "random_seed": 0,
+                "timeout_ms": 10_000,
+                "max_seconds": 60.0,
+                "cross_check": None,
+            },
+        },
+    }
+    fixture = export_fixture(probe, witness, right=model, lineage=lineage)
+    fixture_path = model_dir / "fixtures" / "mixed.fixture.json"
+    _write_json(fixture_path, fixture)
+
+    result = lookup_index(tmp_path, {"record_kind": "witness_fixture"}, include_stale=True)
+    mixed = next(
+        (record for record in result["records"] if record["mode"] == "mixed"),
+        None,
+    )
+    assert mixed is not None, result
+    assert mixed["freshness"] == "fresh", mixed["freshness_reasons"]
+    assert mixed["reuse_eligible"]
+    assert mixed["authority"] == "derived"
+    assert len(mixed["subjects"]) == 2
+    assert {(subject["mode"], subject["authority"]) for subject in mixed["subjects"]} == {
+        ("probe", "agent_authored"),
+        ("contract", "ratified"),
+    }
+    assert all("reading_pin" in subject for subject in mixed["subjects"])
+    assert all("observer_pin" in subject for subject in mixed["subjects"])
+
+    malformed = json.loads(fixture_path.read_text(encoding="utf-8"))
+    malformed["origin"]["subjects"] = []
+    _write_json(fixture_path, malformed)
+    diagnosed = lookup_index(tmp_path, {"record_kind": "witness_fixture"}, include_stale=True)[
+        "records"
+    ]
+    invalid = next(record for record in diagnosed if record["mode"] == "mixed")
+    assert invalid["freshness"] == "unverifiable"
+    assert "fixture_subject_unverifiable" in invalid["freshness_reasons"]
+
+
+def test_lookup_cli_rebuilds_and_returns_fresh_records(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _fixture(tmp_path)
+    monkeypatch.chdir(tmp_path)
+
+    exit_code = main(["lookup", "--model-id", "demo", "--kind", "decision"])
+
+    assert exit_code == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["schema_version"] == "underspec.lookup/v1"
+    assert result["count"] == 2
+    assert result["query"] == {"model_id": "demo", "record_kind": "decision_record"}
+    assert all(record["freshness"] == "fresh" for record in result["records"])
+    assert (tmp_path / ".underspec" / "index.json").is_file()

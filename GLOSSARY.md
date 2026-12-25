@@ -1,6 +1,6 @@
 # Underspec
 
-Underspec is a specification verification tool that helps coding agents and specification owners surface consequential ambiguity, expose its impact on consumers, and verify clarifying revisions.
+Underspec is a local computational reasoning companion that helps coding agents and specification owners surface consequential ambiguity, expose its impact on consumers, and verify clarifying revisions.
 
 ## Language
 
@@ -11,6 +11,14 @@ _Avoid_: Spec (when ambiguous with **Formal Model**), model
 **Formal Model**:
 A scoped, reviewable mathematical encoding derived from a **Specification**, carrying explicit modeling assumptions and clause-level provenance back to the source prose.
 _Avoid_: Spec, ground truth
+
+**Exploratory Probe**:
+A bounded, provenance-classified agent hypothesis test whose result is valid only within its declared scope and cannot confer owner approval or **Ratified Contract** status.
+_Avoid_: verification mode, agent mode, A1, A3
+
+**Ratified Contract**:
+The current `underspec.model/v1` plus `underspec.decisions/v1` authority pair, with fresh provenance, a completed **Model Trust Gate**, and owner approval.
+_Avoid_: checked model, ratified file, verification mode
 
 **Specification Class**:
 A family of contracts that share the same underlying computational shape and modeling assumptions, such as bounded single-operation contracts or multi-step stateful lifecycles.
