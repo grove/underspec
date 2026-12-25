@@ -27,6 +27,9 @@ dev = [
 [tool.hatch.build.targets.wheel]
 packages = ["src/underspec"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"skills/underspec/SKILL.md" = "underspec/skills/underspec/SKILL.md"
+
 [tool.ruff]
 target-version = "py311"
 line-length = 100
