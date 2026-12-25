@@ -1,0 +1,55 @@
+{
+  "id": "08_retention_audit_conflict",
+  "title": "Enterprise GDPR Erasure & Financial Audit Retention (Negative Control #2)",
+  "clauses": [
+    {"id": "W1", "text": "Every closed enterprise account has an invoice containing customer PII."},
+    {"id": "W2", "text": "If invoice_retained_7y and not invoice_redacted, then pii_purged_by_day_30 MUST be false."},
+    {"id": "R1", "text": "Every erasure request MUST record audit_log_entry = true."},
+    {"id": "R2", "text": "has_open_dispute => deferred; else completed."},
+    {"id": "R3", "text": "ALL customer PII MUST be purged within 30 days (pii_purged_by_day_30 = true)."},
+    {"id": "R4", "text": "Every invoice younger than 7 years MUST be retained (invoice_retained_7y = true)."},
+    {"id": "R5", "text": "Retained financial invoices MUST remain unredacted (invoice_redacted = false)."},
+    {"id": "R6", "text": "invoice_redacted implies invoice_retained_7y."},
+    {"id": "O1", "text": "DPO compliance audit system observes (request_status, pii_purged_by_day_30, invoice_retained_7y, invoice_redacted)."}
+  ],
+  "inputs": {
+    "account_age_days": {"type": "int", "values": [30, 180]},
+    "has_open_dispute": {"type": "bool"},
+    "invoice_age_years": {"type": "int", "values": [1, 3, 6]}
+  },
+  "domain_constraints": [],
+  "behavior": {
+    "request_status": {"type": "enum", "values": ["completed", "deferred", "rejected"]},
+    "pii_purged_by_day_30": {"type": "bool"},
+    "invoice_retained_7y": {"type": "bool"},
+    "invoice_redacted": {"type": "bool"},
+    "audit_log_entry": {"type": "bool"}
+  },
+  "assumptions": [
+    {"id": "W1_invoices_embed_pii", "source_clauses": ["W1"], "expr": "true"},
+    {
+      "id": "W2_storage_coherence",
+      "source_clauses": ["W2"],
+      "expr": "(b.invoice_retained_7y == true and b.invoice_redacted == false) implies b.pii_purged_by_day_30 == false"
+    }
+  ],
+  "obligations": [
+    {"id": "R1_audit_log", "source_clauses": ["R1"], "expr": "b.audit_log_entry == true"},
+    {
+      "id": "R2_dispute_status",
+      "source_clauses": ["R2"],
+      "expr": "(x.has_open_dispute implies b.request_status == \"deferred\") and ((not x.has_open_dispute) implies b.request_status == \"completed\")"
+    },
+    {"id": "R3_pii_purge_30d", "source_clauses": ["R3"], "expr": "b.pii_purged_by_day_30 == true"},
+    {"id": "R4_invoice_retain_7y", "source_clauses": ["R4"], "expr": "x.invoice_age_years < 7 implies b.invoice_retained_7y == true"},
+    {"id": "R5_invoice_immutable", "source_clauses": ["R5"], "expr": "b.invoice_retained_7y == true implies b.invoice_redacted == false"},
+    {"id": "R6_no_orphan_redaction", "source_clauses": ["R6"], "expr": "b.invoice_redacted == true implies b.invoice_retained_7y == true"}
+  ],
+  "observers": [
+    {
+      "id": "dpo_audit",
+      "consumer": "Data Protection Officer (DPO) compliance audit system",
+      "expr": "(b.request_status, b.pii_purged_by_day_30, b.invoice_retained_7y, b.invoice_redacted)"
+    }
+  ]
+}

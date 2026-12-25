@@ -1,0 +1,62 @@
+{
+  "id": "07_search_tiebreak_control",
+  "title": "Threshold Alert Triage & Tie-Breaking Ranking (Negative Control #1)",
+  "clauses": [
+    {"id": "W1", "text": "Static alert snapshot during triage query."},
+    {"id": "R1", "text": "Include alert i iff scores[i] >= threshold."},
+    {"id": "R2", "text": "Each included alert appears exactly once (no duplicates)."},
+    {"id": "R3", "text": "Sorted in non-increasing order of severity score."},
+    {"id": "R4", "text": "Relative order of equal-score alerts is intentionally unspecified."},
+    {"id": "O1", "text": "Async batch notifier observes set(ranked_ids)."}
+  ],
+  "inputs": {
+    "s1": {"type": "int", "values": [1, 2, 3]},
+    "s2": {"type": "int", "values": [1, 2, 3]},
+    "s3": {"type": "int", "values": [1, 2, 3]},
+    "threshold": {"type": "int", "values": [1, 2, 3]}
+  },
+  "domain_constraints": [],
+  "behavior": {
+    "slot0": {"type": "int", "values": [0, 1, 2, 3]},
+    "slot1": {"type": "int", "values": [0, 1, 2, 3]},
+    "slot2": {"type": "int", "values": [0, 1, 2, 3]},
+    "inc1": {"type": "bool"},
+    "inc2": {"type": "bool"},
+    "inc3": {"type": "bool"}
+  },
+  "assumptions": [
+    {"id": "W1_static_snapshot", "source_clauses": ["W1"], "expr": "true"}
+  ],
+  "obligations": [
+    {
+      "id": "R1_inclusion_flags",
+      "source_clauses": ["R1"],
+      "expr": "(b.inc1 iff x.s1 >= x.threshold) and (b.inc2 iff x.s2 >= x.threshold) and (b.inc3 iff x.s3 >= x.threshold)"
+    },
+    {
+      "id": "R1_R2_slot_bijection",
+      "source_clauses": ["R1", "R2"],
+      "expr": "(b.inc1 iff (b.slot0 == 1 or b.slot1 == 1 or b.slot2 == 1)) and (b.inc2 iff (b.slot0 == 2 or b.slot1 == 2 or b.slot2 == 2)) and (b.inc3 iff (b.slot0 == 3 or b.slot1 == 3 or b.slot2 == 3)) and (b.slot0 == 0 implies (b.slot1 == 0 and b.slot2 == 0)) and (b.slot1 == 0 implies b.slot2 == 0) and (b.slot0 != 0 implies (b.slot0 != b.slot1 and b.slot0 != b.slot2)) and (b.slot1 != 0 implies b.slot1 != b.slot2)"
+    },
+    {
+      "id": "R3_non_increasing_order",
+      "source_clauses": ["R3"],
+      "expr": "((b.slot0 != 0 and b.slot1 != 0) implies ((if b.slot0 == 1 then x.s1 else (if b.slot0 == 2 then x.s2 else x.s3)) >= (if b.slot1 == 1 then x.s1 else (if b.slot1 == 2 then x.s2 else x.s3)))) and ((b.slot1 != 0 and b.slot2 != 0) implies ((if b.slot1 == 1 then x.s1 else (if b.slot1 == 2 then x.s2 else x.s3)) >= (if b.slot2 == 1 then x.s1 else (if b.slot2 == 2 then x.s2 else x.s3))))"
+    }
+  ],
+  "permitted_variations": [
+    {
+      "id": "PV_tiebreak_order",
+      "source_clauses": ["R4"],
+      "scope": "relative order of equal-score alerts in (slot0, slot1, slot2)",
+      "note": "Intentional tie-breaking freedom; irrelevant to batch_notifier observer."
+    }
+  ],
+  "observers": [
+    {
+      "id": "batch_notifier",
+      "consumer": "Asynchronous batch pager/email notifier",
+      "expr": "(b.inc1, b.inc2, b.inc3)"
+    }
+  ]
+}

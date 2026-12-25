@@ -1,0 +1,82 @@
+{
+  "id": "04_quota_rate_limiter",
+  "title": "API Tier Quota, Burst Credits & Priority-Bypass Rate Limiter",
+  "clauses": [
+    {"id": "W1", "text": "Single-request evaluation: counters do not change concurrently."},
+    {"id": "R1", "text": "When under_soft, allow, no warning_header, no consume_burst."},
+    {"id": "R2", "text": "When in_soft_warning, allow, warning_header=true, no consume_burst."},
+    {"id": "R3", "text": "MUST NOT set consume_burst=true unless burst_available and action==allow."},
+    {"id": "R4", "text": "When at_hard_cap and consume_burst is false, MUST return reject_429 and warning_header=false."},
+    {"id": "R5", "text": "When at_hard_cap and burst_available is true, MUST allow, consume_burst=true, warning_header=true."},
+    {"id": "R6", "text": "Requests to endpoint_kind==billing MUST NEVER return reject_429."},
+    {"id": "R7", "text": "Whenever action==reject_429, warning_header MUST be false."},
+    {"id": "O1", "text": "Billing portal & metering observe (action, warning_header, consume_burst)."}
+  ],
+  "inputs": {
+    "tier": {"type": "enum", "values": ["free", "pro", "enterprise"]},
+    "usage_state": {"type": "enum", "values": ["under_soft", "in_soft_warning", "at_hard_cap"]},
+    "burst_available": {"type": "bool"},
+    "endpoint_kind": {"type": "enum", "values": ["standard", "billing"]}
+  },
+  "domain_constraints": [
+    "x.tier == \"free\" implies x.burst_available == false"
+  ],
+  "behavior": {
+    "action": {"type": "enum", "values": ["allow", "reject_429"]},
+    "warning_header": {"type": "bool"},
+    "consume_burst": {"type": "bool"}
+  },
+  "assumptions": [
+    {"id": "W1_single_request", "source_clauses": ["W1"], "expr": "true"}
+  ],
+  "obligations": [
+    {
+      "id": "R1",
+      "source_clauses": ["R1"],
+      "expr": "x.usage_state == \"under_soft\" implies (b.action == \"allow\" and b.warning_header == false and b.consume_burst == false)"
+    },
+    {
+      "id": "R2",
+      "source_clauses": ["R2"],
+      "expr": "x.usage_state == \"in_soft_warning\" implies (b.action == \"allow\" and b.warning_header == true and b.consume_burst == false)"
+    },
+    {
+      "id": "R3",
+      "source_clauses": ["R3"],
+      "expr": "b.consume_burst == true implies (x.burst_available == true and b.action == \"allow\")"
+    },
+    {
+      "id": "R4",
+      "source_clauses": ["R4"],
+      "expr": "(x.usage_state == \"at_hard_cap\" and b.consume_burst == false) implies (b.action == \"reject_429\" and b.warning_header == false)"
+    },
+    {
+      "id": "R5",
+      "source_clauses": ["R5"],
+      "expr": "(x.usage_state == \"at_hard_cap\" and x.burst_available == true) implies (b.action == \"allow\" and b.consume_burst == true and b.warning_header == true)"
+    },
+    {
+      "id": "R6",
+      "source_clauses": ["R6"],
+      "expr": "x.endpoint_kind == \"billing\" implies b.action != \"reject_429\""
+    },
+    {
+      "id": "R7",
+      "source_clauses": ["R7"],
+      "expr": "b.action == \"reject_429\" implies b.warning_header == false"
+    }
+  ],
+  "observers": [
+    {
+      "id": "billing_portal",
+      "consumer": "Billing portal SPA & metering pipeline",
+      "expr": "(b.action, b.warning_header, b.consume_burst)"
+    }
+  ],
+  "consumer_assumptions": [
+    {
+      "id": "CA_billing_never_429",
+      "expr": "x.endpoint_kind == \"billing\" implies b.action != \"reject_429\""
+    }
+  ]
+}

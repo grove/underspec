@@ -1,0 +1,57 @@
+{
+  "id": "03_promo_pricing_stack_rev1",
+  "title": "Case 03 Rev1 (Weak Fix: specifies member-first order only, leaves R3/R5 open)",
+  "clauses": [
+    {"id": "W1", "text": "Exact whole US dollar arithmetic (no fractional cents)."},
+    {"id": "W2", "text": "Sales tax excluded from final_charge."},
+    {"id": "R1", "text": "Promotional discounts apply ONLY to non-clearance merchandise; clearance is face value."},
+    {"id": "R2", "text": "If is_member is true, eligible merchandise receives a 20% discount (applied first)."},
+    {"id": "R3", "text": "If has_coupon is true and qualifying subtotal >= $50, deduct $15; else $0."},
+    {"id": "R4", "text": "Discounted merchandise total MUST NOT be less than $0."},
+    {"id": "R5", "text": "Standard shipping is $10; $0 when order subtotal >= $50."},
+    {"id": "R6", "text": "final_charge = discounted_merchandise + shipping_fee."},
+    {"id": "O1", "text": "Payment authorization gateway observes b.final_charge."}
+  ],
+  "inputs": {
+    "regular": {"type": "int", "values": [0, 30, 50, 60]},
+    "clearance": {"type": "int", "values": [0, 20]},
+    "is_member": {"type": "bool"},
+    "has_coupon": {"type": "bool"}
+  },
+  "domain_constraints": [
+    "(x.regular + x.clearance) > 0"
+  ],
+  "behavior": {
+    "disc_reg": {"type": "int", "min": 0, "max": 60},
+    "shipping_fee": {"type": "int", "values": [0, 10]},
+    "final_charge": {"type": "int", "min": 0, "max": 90}
+  },
+  "assumptions": [
+    {"id": "W1_exact_int", "source_clauses": ["W1"], "expr": "true"},
+    {"id": "W2_no_tax", "source_clauses": ["W2"], "expr": "true"}
+  ],
+  "obligations": [
+    {
+      "id": "R1_R2_R3_R4_discount_member_first",
+      "source_clauses": ["R1", "R2", "R3", "R4"],
+      "expr": "((not x.is_member and not x.has_coupon) implies b.disc_reg == x.regular) and ((x.is_member and not x.has_coupon) implies b.disc_reg == div(x.regular * 4, 5)) and ((not x.is_member and x.has_coupon) implies b.disc_reg == (if x.regular >= 50 then max(0, x.regular - 15) else x.regular)) and ((x.is_member and x.has_coupon) implies (b.disc_reg == max(0, div(x.regular * 4, 5) - (if x.regular >= 50 then 15 else 0)) or b.disc_reg == max(0, div(x.regular * 4, 5) - (if div(x.regular * 4, 5) >= 50 then 15 else 0))))"
+    },
+    {
+      "id": "R5_shipping_admissible",
+      "source_clauses": ["R5"],
+      "expr": "(b.shipping_fee == (if (x.regular + x.clearance) >= 50 then 0 else 10)) or (b.shipping_fee == (if (b.disc_reg + x.clearance) >= 50 then 0 else 10))"
+    },
+    {
+      "id": "R6_final_charge",
+      "source_clauses": ["R6"],
+      "expr": "b.final_charge == b.disc_reg + x.clearance + b.shipping_fee"
+    }
+  ],
+  "observers": [
+    {
+      "id": "payment_gateway",
+      "consumer": "Payment authorization gateway",
+      "expr": "b.final_charge"
+    }
+  ]
+}
