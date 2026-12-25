@@ -31,3 +31,7 @@ _Avoid_: Projection, view, assertion
 **Witness**:
 A concrete input (and corresponding behavior or pair of behaviors) produced as independently checkable evidence of a finding under a **Formal Model**.
 _Avoid_: Example (when referring to unverified prose illustrations), model dump
+
+**Divergence**:
+A case where the same declared input admits two behaviors under a **Formal Model** that an **Observer** can distinguish.
+_Avoid_: Non-determinism (when intentional implementation freedom is unseparated), conflict (which refers to unsatisfiable clauses)
