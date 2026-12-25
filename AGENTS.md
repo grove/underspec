@@ -17,19 +17,23 @@ Read only what applies to the task, in this precedence order:
    - `docs/adr/0008-runtime-stack-packaging-and-solver-distribution.md` (Python `>=3.11`, `uv`/`hatchling`, stdlib + `z3-solver>=4.13,<6`, deterministic Z3 defaults, subprocess `cvc5`, single-source `skills/underspec/SKILL.md`, Ubuntu/macOS `arm64` CI)
 2. **Project vocabulary** — `GLOSSARY.md` defines canonical terms (`Specification`, `Formal Model`, `Specification Class`, `Totality`, `Competing Reading`, `Observer`, `Witness`, `Divergence`, `Observation Equivalence`, `Permitted Variation`, `Consumer Assumption`, `Obligation`, `Modeling Assumption`, `Coverage Ledger`, `Splitting Witness`, `Model Trust Gate`, `Decision Record`, `Baseline`, `Regression Witness`). Use them consistently.
 3. **Unified MVP specification & docs** — `README.md`, `docs/architecture.md` (canonical `underspec.model/v1` schema, BNF expression grammar, digests, CLI/bundle/witness contracts), `docs/analysis.md`, `docs/product.md`, `docs/evaluation.md`, `docs/implementation.md`, and `examples/resume.md`.
-4. **Active implementation work** — Wayfinder map `#2` is concluding into build-ready `enhancement` issues (`#20`–`#27`). Treat GitHub issues as the live record; do not duplicate tracking in new Markdown files.
+4. **Evaluation harnesses & Agent Skill** — `skills/underspec/SKILL.md` (single-source skill bundled into the wheel), `eval/stage1/README.md` (Stage 1 automated engine/replay gate), and `eval/stage2/README.md` (Stage 2 preregistration package & `eval-prereg-v1` checklist). Do not open or commit held-out Stage 2 specs before tagging `eval-prereg-v1`.
 5. **Benchmark testbed** — `benchmarks/corpus/README.md`.
 
 ## Status and local verification
 
-- **Current stage:** MVP specification complete; ready to execute implementation tickets (`#20`–`#27`). There is no installable `underspec` CLI or `src/` package yet.
-- **Standard check (offline, zero dependencies, < 1s):**
+- **Current stage:** MVP implementation complete on `main` (all tickets `#20`–`#27` merged). Includes the `src/underspec/` package and 4-command CLI (`validate`, `replay`, `check`, `recheck` + `--version`), single-source `skills/underspec/SKILL.md`, test-only differential oracle (`tests/oracle/`), and Stage 1 / Stage 2 evaluation harnesses (`eval/stage1/`, `eval/stage2/`). Pre-PyPI install: `uvx --from git+https://github.com/grove/underspec@<tag> underspec`.
+- **Standard CI checks (offline, zero network calls):**
 
   ```sh
+  uv run ruff check src tests eval
+  uv run ruff format --check src tests eval
+  uv run mypy src
+  uv run pytest
   python3 benchmarks/corpus/verify_corpus.py
   ```
 
-- Run this check after any change affecting `benchmarks/corpus/` or related modeling rules, and report the exact command and observed result.
+- Run the relevant checks after changes (always include `python3 benchmarks/corpus/verify_corpus.py` after changes affecting `benchmarks/corpus/` or modeling rules), and report the exact commands and observed results.
 
 ## Working boundaries and evidence rules
 

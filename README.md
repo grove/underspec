@@ -76,7 +76,7 @@ This is related to [Specular](https://github.com/specular-org/Specular), which a
 
 See the [MVP architecture & concrete specification](docs/architecture.md), [formal analysis semantics](docs/analysis.md), [glossary](GLOSSARY.md), and [architecture decision records](docs/adr/).
 
-**Status** · MVP specification complete; implementation tickets ready (no installable CLI yet). You can [run the worked example](examples/resume.md) with Python's standard library or run the [adversarial corpus oracle](benchmarks/corpus/README.md) with `python3 benchmarks/corpus/verify_corpus.py`.
+**Status** · MVP implemented on `main` (`validate`, `replay`, `check`, `recheck` + single-source [`skills/underspec/SKILL.md`](skills/underspec/SKILL.md) + Stage 1 / Stage 2 harnesses under [`eval/`](eval/)). Run in-repo with `uv run underspec` (or pre-PyPI via `uvx --from git+https://github.com/grove/underspec@<tag> underspec`). You can also [run the worked example](examples/resume.md) with Python's standard library or run the [adversarial corpus oracle](benchmarks/corpus/README.md) with `python3 benchmarks/corpus/verify_corpus.py`.
 
 ## Would you send event 7 again?
 
