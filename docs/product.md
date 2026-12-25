@@ -1,6 +1,6 @@
 # Product design
 
-[Underspec](../README.md) · Proposal
+[Underspec](../README.md) · MVP product contract (reconciled with [ADR-0001](adr/0001-declarative-envelope-and-expression-layer.md)–[ADR-0008](adr/0008-runtime-stack-packaging-and-solver-distribution.md))
 
 ## The review we want
 
@@ -10,15 +10,15 @@ The unit of review is a decision. Ten examples exposing the same missing boundar
 
 The immediate user is a coding agent preparing to implement a Markdown specification. The human user is the specification author or maintainer responsible for the decisions. API contracts, event-stream boundaries and bounded business rules (pricing, eligibility, tie-breaking) are the initial target. A good starting case fits one operation, a short history and an outcome a reviewer can describe in a sentence. Questions about taste, architecture or the quality of prose fall outside this scope.
 
-### Default workflow before implementation
+### Default two-checkpoint workflow before implementation
 
-1. The agent invokes a reusable specification-review skill on selected source files. Identify authoritative obligations, missing decisions, intended freedoms and relevant observers; label assumptions and unsupported clauses.
-2. The agent proposes a declarative model for the supported clauses. Do not encode an inferred default merely to make the model deterministic. Show what the model covers; a human can correct or approve the translation.
-3. The agent invokes the local engine to search for permitted disagreements and missing behaviors. Use the engine's JSON evidence to explain the consequences and group them into at most three material questions. Agent-only findings are hypotheses, not checked findings.
-4. The owner selects a rule, accepts variation, corrects the model or defers. The agent proposes a prose clarification and an acceptance example, then rechecks the original scope. Keep the evidence and approved decision with the specification.
-5. Begin implementation when the owner accepts the remaining uncertainty. On later revisions, rerun the frozen decisions locally or in CI; a changed source digest requires model review, not a fresh implicit interpretation.
+1. **Clause inventory & ambiguity-preserving translation:** The agent invokes the compact `skills/underspec/SKILL.md` on selected source files, builds a pre-formalization clause inventory (`clauses[]` with verbatim excerpts, line spans, and SHA-256 digests), separates normative **Obligations** from **Modeling Assumptions**, declares **Permitted Variations**, **Observers** (defaulting to full-output identity when omitted), and optional **Consumer Assumptions**, and runs a two-pass extraction to capture **Competing Readings** explicitly without silent defaults.
+2. **Validate & check:** The agent writes `.underspec/<model_id>/model.json` (`underspec.model/v1`) and runs `underspec validate` and `underspec check --out .underspec/out/<model_id>`. The engine emits a compact `underspec.result/v1` JSON summary to stdout and full evidence + `trust_gate.md` to disk. Agent-only findings remain hypotheses, not checked findings.
+3. **Checkpoint 1 — Model Trust Gate:** Before treating any verdict as owner-reviewed, present the four zero-solver-syntax artifacts from `trust_gate.md`: (1) Coverage & Assumption Card (5-bucket non-collapsible **Coverage Ledger**), (2) Clause Provenance Table with deterministic template-English renderings, (3) Sanity **Witness** Pack (admitted, boundary-forbidden, and **Splitting Witnesses**), and (4) minimal unsatisfiable conflict core mapped to verbatim clauses/assumptions when `inconsistent` occurs.
+4. **Checkpoint 2 — Clarification & revision verification:** Group unpermitted findings by root cause into at most three prioritized questions. The owner records explicit dispositions in the separate CODEOWNERS-protectable `.underspec/<model_id>/decisions.json` ledger (`clarify_prose`, `pin_reading`, `declare_permitted_variation`, `accept_assumption`, `reject_assumption`, or `mark_out_of_scope`), promotes curated **Regression Witnesses** to `witnesses/*.json`, and updates `baseline.json` upon approval. The agent updates the **Specification** / **Formal Model** and runs `underspec recheck` over the original domain to catch weak fixes, regressions, or lost **Totality**.
+5. **Begin implementation & zero-LLM CI:** On later revisions, CI runs `validate` → `replay` → `check --decisions` → `recheck` offline with zero model calls. Substantive prose drift exits `20` (`incomplete`) with `source_prose_drifted` rather than silently reusing stale interpretations.
 
-The skill is useful even when the engine cannot model a clause. It must remain usable with ordinary coding tools and direct solver calls, both as a practical fallback and as the strong comparison baseline. The initial distribution is a repository-hosted skill and Python CLI, not a new agent, hosted service, IDE extension or UI.
+The skill is useful even when the engine cannot model a clause. It remains usable with ordinary coding tools and direct Z3 calls, both as a practical fallback and as the strong `A1` comparison baseline ([ADR-0006](adr/0006-preregistered-falsification-protocol.md)). The MVP ships as a local Python CLI (`uvx` / `uv run`) and single-source `SKILL.md` — no MCP server, embedded LLM SDK, hosted service, IDE extension, or UI.
 
 ## Why this warrants a tool
 
@@ -37,11 +37,11 @@ Human attention is the scarce resource. The product must improve the number of c
 
 ## The product layer around mathematical verification
 
-Start with Z3 for constraint solving, plus exhaustive enumeration as a reference. Existing solvers answer formal queries. Underspec must establish which queries to ask, how to represent an unresolved decision without inventing a rule, and which observable differences matter. See the [architecture](architecture.md#what-underspec-must-build).
+The engine runs on **Z3** (`z3-solver`) via lowered **SMT-LIB 2** (optional external `cvc5` `UNSAT` cross-check), with O(1) pure-AST witness replay; an exhaustive enumerator is retained solely as a small-domain differential test oracle. Existing solvers answer formal queries. Underspec must establish which queries to ask, how to represent an unresolved decision without inventing a rule, and which observable differences matter. See the [architecture](architecture.md#what-underspec-must-build).
 
 A central challenge is ambiguity-preserving compilation. An agent may read a sentence, infer a sensible default and encode it as though the author had specified it. That can eliminate the very ambiguity we are trying to discover.
 
-Require every modeled obligation to trace to an authoritative clause or an approved decision. Distinguish assumptions needed to make analysis possible from requirements imposed by the source. Where the text defines a range of allowed choices, keep the range open. Where interpretations differ, retain alternative models for review. Where the compiler cannot express a requirement, show it in coverage. An unmodeled clause must never be silently treated as absent from the real contract.
+Require every modeled **Obligation**, **Modeling Assumption**, `domain_constraint`, **Permitted Variation**, and **Competing Reading** to trace to an authoritative clause in `clauses[]` (orphan references are rejected with `exit 2`). Distinguish **Modeling Assumptions** needed to make analysis possible from authoritative **Obligations**. Where interpretations differ, retain explicit **Competing Readings** surfaced with **Splitting Witnesses** — never silently pinned or merged via `∧`/`∨`. Where the tool cannot express a requirement, declare it in the five-bucket non-collapsible **Coverage Ledger** (`modeled`, `competing_readings`, `abstracted`, `unmodeled_unsupported`, `non_normative`). Any clause in `unmodeled_unsupported`, `abstracted`, or `competing_readings` blocks `full_spec_clean_eligible: true`.
 
 The reviewer receives checked disagreements, not just solver assignments. Underspec must explain why they matter to a consumer, prioritize genuine decisions, propose clarifications and preserve accepted decisions as executable checks. No amount of solver performance establishes whether the model reflects the author's intent.
 
@@ -76,32 +76,34 @@ The reviewer can inspect the model, replay the case or challenge an assumption. 
 
 ## Deciding what to surface
 
-Prefer an observed consequence in a supplied caller over a hypothetical one. A hypothetical consequence is still useful for a new feature if the report labels it clearly. Suppress purely internal differences unless a selected observation makes them relevant.
+Prefer an observed consequence in a supplied **Observer** over a hypothetical one, and use the default full-output identity **Observer** when no consumer viewpoint is declared yet. Group and rank unpermitted **Divergences** deterministically by root cause (**Totality** hole, **Competing Reading** disagreement, primary outcome vs. secondary/metadata field, and active **Observer**); summarize lower-priority groups and **Permitted Variations**, never silently drop them.
 
 | Situation | Review action |
 | --- | --- |
-| Two allowed responses change the caller's outcome | Ask for a decision and show both outcomes |
-| A caller assumes a guarantee the contract expressly declines | Ask whether the caller must adapt |
-| The owner explicitly accepts the variation for this caller | Keep the decision visible on replay and skip the question |
-| Two plausible readings of a term diverge | Quote the term and ask which reading applies |
-| A required case has no allowed response | Show the conflicting rules or suspect assumptions |
-| A relevant clause cannot be modeled | State what remains unknown and why |
+| Two allowed responses change the caller's outcome | Ask for a decision and show both outcomes (`divergence`, `permitted: false`) |
+| A caller assumes a guarantee the contract expressly declines | Surface the replayable counterexample (`consumer_assumption_violated`) |
+| The owner explicitly accepts the variation for this caller | Report as `permitted: true` on replay and skip the question |
+| Two plausible readings of a term diverge | Quote the term and show the **Splitting Witness** (`reading_conflict`) |
+| A required case has no allowed response | Show the counterexample hole and deterministic MUS (`totality_hole` / `inconsistent`) |
+| A relevant clause cannot be modeled | Record as `unmodeled_unsupported` or `abstracted` in the **Coverage Ledger** (blocks `full_spec_clean_eligible: true`) |
 
 For the first evaluation, present at most three questions per review. Group by the decision that would resolve them. Keep the other examples and coverage limits available for inspection. An interrupted review must stay visible even when the question budget is full.
 
 ## What survives a review
 
-A reviewer can **choose a rule**, **allow variation**, **correct the model** or **defer**. An agent may propose an answer. Only a person authorized to change the contract can settle it.
+Owner governance lives in `.underspec/<model_id>/decisions.json` (`underspec.decisions/v1`), kept strictly separate from the mathematical **Formal Model** (`model.json`) so agents can draft proposals without overwriting approvals ([ADR-0007](adr/0007-decision-persistence-and-drift-lifecycle.md)).
 
-For a chosen rule, propose a small spec edit and an acceptance example. Keep the original disagreement as a fixture. Run the [clarification checks](analysis.md#checking-a-clarification) against the proposed model. The reviewer checks that the prose, example and model agree before committing them together.
+A reviewer records a **Decision Record** (`clarify_prose`, `pin_reading`, `declare_permitted_variation`, `accept_assumption`, `reject_assumption`, or `mark_out_of_scope`) with rationale and clause digests. Only a human owner may set `trust_gate.status = "approved"`, update `baseline.json`, or finalize `pinned_readings` and `dispositions[]`.
 
-For allowed variation, record which outcomes are permitted, for which consumer and observation, under which assumptions. A later review that adds a different consumer must reconsider the impact. Deferral leaves the question open. Correcting the model invalidates the old result and starts a new check.
+For a chosen rule, propose a small spec edit and promote the original disagreement as a curated **Regression Witness** under `witnesses/*.json`. Run `underspec recheck` against `baseline.json` (with explicit `--baseline-reading` / `--reading` pins when resolving a **Competing Reading**). The reviewer checks that the prose, example, and model agree before committing them together.
+
+For **Permitted Variation**, declare the scope (`fields`, `observer`, or `expr`/`invariant_expr`, optional `when` over `x`) with clause provenance inside `model.json`; matching **Divergences** remain visible as `permitted: true` on replay rather than disappearing silently. Deferral leaves the question open. Changing `model_ast_digest` flips `trust_gate` to `stale` and fails closed (`exit 2`) on old-digest `replay`; substantive prose drift exits `20` (`incomplete`).
 
 ## A second kind of decision
 
 A ticket says “Apply a 20% member discount and a $10 voucher. Both apply to this order.” On a $100 order, one reader applies the percentage first and charges $70. Another subtracts the voucher first and charges $72.
 
-The question is which amount the percentage applies to. If the agent wrote two separate formulas to produce those answers, the report should call them *competing readings*. The result becomes a checked disagreement in one model only if the reviewed rules actually leave the order open. An existing pricing policy that specifies the base amount might settle the question immediately.
+The question is which amount the percentage applies to. In `underspec.model/v1`, these two formulas are encoded as a first-class `competing_readings` group and surfaced as a `reading_conflict` with a **Splitting Witness** — distinct from single-model **Divergence**. An existing pricing policy that specifies the base amount settles the question by pinning or resolving the reading and rechecking with `underspec recheck --baseline-reading ...`.
 
 ## Related work
 

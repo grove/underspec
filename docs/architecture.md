@@ -1,177 +1,339 @@
-# Architecture
+# Architecture & Concrete MVP Specification
 
-[Underspec](../README.md) · Proposed implementation
+[Underspec](../README.md) · Unified MVP specification (synthesizing [ADR-0001](adr/0001-declarative-envelope-and-expression-layer.md)–[ADR-0008](adr/0008-runtime-stack-packaging-and-solver-distribution.md) and [#16](https://github.com/grove/underspec/issues/16))
 
-Keep the search and replay small enough to run locally without a model provider. A coding agent can prepare candidate models and explain results. Every claim about what a model permits must come from the checker.
+Keep search and replay small enough to run locally and offline without a model provider. A coding agent proposes candidate models and explains results; every claim about what a **Formal Model** permits must come from the deterministic engine.
 
-## The boundary between the agent and the engine
+## 1. Trust boundary: agent, engine, and owner
 
-The engine is the product's computational core, exposed as a local CLI and eventually a stable library interface. It must be usable by any coding agent, by CI and by a developer without an AI subscription. Agent integrations are clients of that core.
+- **Agent:** extracts the clause inventory, proposes `model.json` (**Obligations**, **Modeling Assumptions**, **Competing Readings**, **Permitted Variations**, **Observers**, **Consumer Assumptions**), drafts pending governance entries, and explains results. All agent outputs are untrusted proposals.
+- **Engine:** validates `model.json`, lowers pure expressions once to a canonical typed JSON AST and SMT-LIB 2, executes the seven verification primitives via Z3 (optional `cvc5` `UNSAT` cross-check), replays **Witnesses** in O(1) outside Z3, detects prose drift offline, and owns exit codes and verdict semantics.
+- **Owner:** judges faithfulness to the **Specification** via the **Model Trust Gate**, approves `baseline.json` and `decisions.json`, and settles intent.
 
-- **Agent:** extracts candidate constraints with source references, proposes assumptions and relevant observations, explains results and suggests clarifications. Its outputs are untrusted proposals.
-- **Engine:** validates a declarative model, executes a generic search, independently replays witnesses, checks feasibility and compares revisions. It owns the meaning of result statuses and reports search completeness.
-- **Owner:** judges faithfulness to the source, determines intended behavior and approves or corrects the model and decisions.
+No agent-authored executable checker belongs in the trust path. Models and candidate witnesses are pure data (no `eval`, no arbitrary Python/Z3Py execution).
 
-No per-review, agent-generated executable checker belongs in the path that gives a finding checked status. Models and candidate witnesses are data. The same reviewed, versioned evaluator must handle each supported model, and must recompute verdicts from the data rather than accepting the agent's conclusions. This also prevents a fresh model call from quietly changing the meaning of a saved check.
+## 2. Delivery surface, runtime stack, and packaging
 
-This requirement is independent of which language, solver or agent provider we choose. A workflow that only prompts an agent to review a spec and generate a report could be a useful skill; the core we intend to build independently checks formalized requirements.
+Per [ADR-0005](adr/0005-cli-skill-delivery-surface-and-exit-contract.md) and [ADR-0008](adr/0008-runtime-stack-packaging-and-solver-distribution.md):
 
-## Agent-native delivery
+- **Hybrid delivery:** Local CLI + single-source compact Agent Skill (`skills/underspec/SKILL.md`) backed by a thin importable Python library. No MCP server, embedded LLM SDK, hosted service, or UI in the MVP.
+- **Python & tooling:** `Python >=3.11`, `src/underspec/` layout, `pyproject.toml` + `hatchling` + `uv` (committed `uv.lock`). Dev-only: `pytest`, `hypothesis`, `ruff` (lint + format), `mypy --strict`.
+- **Runtime dependencies:** Python standard library (`argparse`, `dataclasses`, `json`, recursive-descent parser, hand-written JSON envelope validator) + `z3-solver>=4.13,<6` only (exact pin in `uv.lock`). No `pydantic`, `typer`, or `click`.
+- **Optional `cvc5` cross-check:** External `cvc5` binary via subprocess (`PATH` or `--cvc5-bin`) over emitted SMT-LIB 2 when `--cross-check cvc5` is passed; no `underspec[cvc5]` PyPI extra. Fails closed with `exit 2` (`input_error`) when requested and unavailable.
+- **Distribution & `SKILL.md` bundling:** `uv run underspec` in-repo; `uvx --from git+https://github.com/grove/underspec@<tag> underspec` pre-PyPI (including `eval-prereg-v1`). Public PyPI deferred until Stage 2 passes. `skills/underspec/SKILL.md` is bundled into the wheel via Hatch `force-include` with a CI sync test verifying declared version, commands, and flags match the CLI.
+- **Zero-network guarantee:** No telemetry, update checks, or remote schema fetches at runtime.
+- **CI matrix:** GitHub Actions on Ubuntu + macOS `arm64` across Python `3.11` and latest stable (`3.13`/`3.14`), running `ruff`, `mypy`, `pytest` (including differential oracle tests), and `python3 benchmarks/corpus/verify_corpus.py`.
 
-Use Python for the initial standalone package and local CLI, with the `z3-solver` Python binding for Z3. Keep the dependency set narrow: a typed JSON schema (Pydantic is a candidate, not a requirement), pytest for fixtures and Hypothesis for generated finite-model differential tests. Use the standard library for deterministic JSON serialization, hashing, CLI plumbing and the reference evaluator wherever practical. Pin and record engine, schema and solver versions. Do not introduce a language-model SDK, vector database, MCP server, custom solver, additional backends or a new specification programming language for the MVP.
+## 3. Solver backend & deterministic defaults
 
-Ship the review methodology as a repository-hosted agent skill alongside the package. The skill is a client, not a dependency of the checker. Use the same workflow in a baseline mode where the agent is free to write its own analysis and call Z3 directly; in the engine-assisted mode, prefer the local CLI and consume its structured output. Make Markdown presentation a rendering of the checked artifact, not a second source of verdicts. The skill cannot grant a checked result, reinterpret an approved decision or authorize a specification edit.
-
-The runnable milestone sequence and candidate package layout are in the [implementation roadmap](implementation.md). Define the first version of the IR with the reference evaluator and examples, not a speculative general-purpose DSL.
-
-## Engine selection
-
-**Z3 is the selected symbolic solver backend for the first release.** It supports satisfiability queries over logical formulas and theories such as integers and booleans. We will use its ability to find assignments satisfying constraints to search for missing decisions. Underspec owns the meaning of the queries, the scope of the model and the interpretation of results.
+Per [ADR-0002](adr/0002-computational-primitives-and-solver-stack.md) and [ADR-0008](adr/0008-runtime-stack-packaging-and-solver-distribution.md):
 
 | Technology | Decision | Role |
 | --- | --- | --- |
-| [Z3](https://github.com/Z3Prover/z3) | Primary solver | Symbolic queries for consistency, feasibility, divergent behaviors and contract revisions |
-| Exhaustive enumeration | Reference backend, built in Underspec | Exact results on small finite models; cross-check the Z3 encoding |
-| [Alloy](https://alloytools.org/) | Evaluate later | Rich structural and relational models |
-| [Apalache](https://apalache-mc.org/) | Evaluate later | Symbolic model checking for bounded stateful executions in TLA+ |
-| [TLC](https://github.com/tlaplus/tlaplus) | Evaluate later | Explicit-state model checking for TLA+ |
+| [Z3](https://github.com/Z3Prover/z3) (`z3-solver`) | Primary solver (in-process) | SMT-LIB 2 via `Solver.from_string` for primitives 1–6 (`.smt2` emitted only with `--keep-smt`) |
+| [cvc5](https://cvc5.github.io/) (external binary) | Optional cross-check | Subprocess `UNSAT` cross-check when `--cross-check cvc5` is requested |
+| Exhaustive enumerator | Test-only oracle | Small-domain differential test oracle (`pytest` + `hypothesis`) verifying SMT-LIB 2 lowering; **not** in production path |
+| Alloy 6, Apalache, TLC | Deferred post-MVP | Stateful/temporal/relational extensions pending Stage 2 empirical value |
 
-The first implementation targets a bounded, single-operation model. The reference enumerator is a test oracle and fallback for small models, not the intended scalable engine. Avoid adding multiple solver integrations until the Z3 backend is validated and the product hypothesis is supported.
+Default solver parameters (all CLI-overridable, stamped in `bundle.json` and excluded from `model_ast_digest`):
 
-## What Underspec must build
+- Determinism: `random_seed=0`, `smt.random_seed=0`, `sat.random_seed=0`, `threads=1`
+- Per-query timeout: `--timeout-ms 10000`
+- Per-command wall-clock cap: `--max-seconds 60`
+- Best-effort witness minimization cap: `2000 ms` (falls back to raw replayable witness on timeout)
+- Competing-reading profile cap: `max_profiles=16`
+- Witness enumeration cap per finding group: `max_witnesses_per_group=50` (with `count_is_exact: true | false`)
 
-Existing engines solve submitted mathematical problems. They do not determine which natural-language requirement is authoritative, which choices should remain unconstrained, or which observable difference is worth a decision. Those are the product's core problems.
+## 4. Formal Model JSON envelope (`underspec.model/v1`)
 
-| Component | Underspec responsibility |
-| --- | --- |
-| Specification compiler | AI-assisted extraction of source-linked obligations, disputed readings, explicit assumptions and unsupported clauses; preserve unresolved choices rather than silently completing them |
-| Declarative intermediate representation (IR) | Small, typed and versioned model of inputs, allowed behaviors, constraints and observations, with defined evaluation semantics |
-| Verification engine | Generate the standard analysis queries from that IR, lower them to Z3, extract witnesses and distinguish complete results from unknowns |
-| Observation and consequence model | Describe what each consumer can observe and which differences matter, with source evidence and owner-approved equivalence rules |
-| Independent evaluator | Evaluate the IR concretely for witness replay and small-domain enumeration; compare results with the symbolic encoding |
-| Clarification workflow | Derive targeted questions from checked evidence, preserve approved decisions, compare model revisions and propose acceptance checks |
-| Evidence system | Store models, queries, scope, provenance, witnesses, decisions, backend versions and coverage for offline replay and CI |
+| Field | Required | Type / shape | Notes |
+| --- | --- | --- | --- |
+| `schema_version` | Yes | `"underspec.model/v1"` | Exact tag; reject unknown major versions (`exit 2`). |
+| `id` | Yes | string (`[a-zA-Z0-9_-]+`) | Scopes SMT-LIB 2 datatype names (prevents global `EnumSort` collisions). |
+| `title` | Yes | string | Display title (excluded from `model_ast_digest`). |
+| `source_file` | No | string | Path to source **Specification**; when set, `file`/`line_start`/`line_end`/`sha256` are required on every `clauses[]` entry. |
+| `clauses` | Yes | `Clause[]` | Non-empty pre-formalization clause inventory. |
+| `types` | No | `Record<string, TypeDef>` | Optional reusable named nominal types referenced via `{"type": "ref", "name": "<T>"}`. |
+| `inputs` | Yes | `Record<string, TypeDef>` | Declared input variables (`x.<name>`). Unbounded bare `{"type": "int"}` is rejected. |
+| `behavior` | Yes | `Record<string, TypeDef>` | Declared behavior variables (`b.<name>`). Unbounded bare `{"type": "int"}` is rejected. |
+| `domain_constraints` | No | `ProvenancedExpr[]` | Valid input domain `D(x)`. **Scope: `x -> bool` only.** Bare strings forbidden. |
+| `assumptions` | No | `ProvenancedExpr[]` | Explicit **Modeling Assumptions**. **Scope: `(x, b) -> bool`.** |
+| `obligations` | Yes | `ProvenancedExpr[]` | Authoritative normative **Obligations**. **Scope: `(x, b) -> bool`.** Must not duplicate a `competing_readings` disjunction. |
+| `competing_readings` | No | `CompetingGroup[]` | Sole encoding of ambiguous clauses; each group has `>= 2` distinct readings. |
+| `permitted_variations` | No | `PermittedVariation[]` | Explicit owner-approved implementation freedom with typed `scope`. |
+| `observers` | No | `Observer[]` | Pure projection viewpoints. If omitted/empty, engine auto-generates `default_identity` (`b`). |
+| `consumer_assumptions` | No | `ConsumerAssumption[]` | Optional caller guarantees checked via entailment (`model ∧ ¬assumption`). |
+| `coverage` | No | `CoverageOverride[]` | Explicit declarations for `abstracted`, `unmodeled_unsupported`, and `non_normative` clauses. |
 
-The intermediate representation is the boundary between AI and verification. Agents can propose or revise an IR document; they cannot supply arbitrary executable analysis code or decide the result of a check. Keep the first IR narrow enough to implement and validate thoroughly. Do not design a new general-purpose formal specification language before these capabilities prove useful.
+### Nested record shapes
 
-## Data flow
+- **`Clause`:** `{"id": "R1", "text": "...", "file": "spec.md", "line_start": 10, "line_end": 12, "sha256": "..."}`. Location/digest fields are optional for inline models and required when top-level `source_file` is set.
+- **`ProvenancedExpr`** (`domain_constraints`, `assumptions`, `obligations`): `{"id": "R1_rule", "source_clauses": ["R1"], "expr": "...", "note": "..."}`. `source_clauses` must be non-empty and reference valid `clauses[].id` entries (orphan rejection → `exit 2`). `note` is excluded from `model_ast_digest`.
+- **`CompetingGroup`:**
+  ```json
+  {
+    "id": "CR_R5_shipping_basis",
+    "source_clauses": ["R5"],
+    "readings": [
+      {"id": "pre_discount_total", "expr": "...", "note": "..."},
+      {"id": "post_discount_total", "expr": "...", "note": "..."}
+    ]
+  }
+  ```
+  Single-source rule: ambiguous clauses live here only, never duplicated as a disjunction in `obligations`. Unpinned `check` evaluates the Cartesian product of all groups as separate labeled profiles up to `max_profiles = 16` (exceeding returns `exit 20` with `incomplete_reasons: ["profile_cap_exceeded"]` and exact total profile count).
+- **`PermittedVariation`:**
+  `{"id": "PV_tiebreak_order", "source_clauses": ["R4"], "scope": {"kind": "fields", "fields": ["slot0", "slot1", "slot2"], "when": "..."}, "note": "..."}`
+  `scope.kind` is strictly one of:
+  - `"fields"` — `{"kind": "fields", "fields": ["..."], "when"?: "<x -> bool>"}`
+  - `"observer"` — `{"kind": "observer", "observer": "<id>", "when"?: "<x -> bool>"}`
+  - `"expr"` — `{"kind": "expr", "expr": "<(x, b) -> T>", "invariant_expr"?: "<(x, b) -> U>", "when"?: "<x -> bool>"}`
+  Keeping `when` over `x` and `invariant_expr` over `(x, b)` preserves symmetry and transitivity by construction. Every **Divergence** witness is deterministically classified as `permitted` vs. `unpermitted`.
+- **`Observer`:** `{"id": "payment_gateway", "consumer": "Payment gateway", "expr": "b.final_charge", "source_clauses": ["O1"]}`. `source_clauses` is optional (may originate from caller code); if provided, IDs must exist in `clauses`.
+- **`ConsumerAssumption`:** `{"id": "CA_monotone", "consumer": "Checkout UI", "expr": "...", "source_clauses": []}`. `source_clauses` is optional. Scope `(x, b) -> bool`; checked via `D(x) ∧ S(x, b) ∧ ¬assumption(x, b)`.
+- **`CoverageOverride`:** `{"clause_id": "R9", "status": "unmodeled_unsupported", "reason": "..."}`. `status` ∈ `{"abstracted", "unmodeled_unsupported", "non_normative"}`; `reason` must be non-empty.
+
+### Coverage Ledger derivation (5 non-collapsible buckets)
+
+Every `clause.id` in `clauses` maps to **exactly one** bucket:
+
+1. `competing_readings` — referenced by any `competing_readings[].source_clauses` (takes precedence over `modeled`).
+2. `modeled` — referenced by any `obligations`, `assumptions`, `domain_constraints`, `permitted_variations`, or `observers` (and not in `competing_readings` or `coverage`). Note: `consumer_assumptions` do not mark a spec clause as `modeled`.
+3. `abstracted`, `unmodeled_unsupported`, `non_normative` — explicitly declared in `coverage`.
+
+`validate` rejects (`exit 2`): unreferenced clauses without a `coverage` entry, and any conflict between `coverage` (`abstracted` / `unmodeled_unsupported` / `non_normative`) and `obligations` / `competing_readings` references. `full_spec_clean_eligible` is `true` iff `competing_readings == 0 && abstracted == 0 && unmodeled_unsupported == 0`, no substantive prose drift occurred, and exit code is `0`.
+
+## 5. Type system, pure-expression grammar, and canonical AST
+
+### Type definitions (`TypeDef`)
 
 ```text
-Selected spec + optional callers and tests
-                 |
-          extract and review
-                 |
-         validated, versioned IR <--- proposed clarification
-                 |                              ^
-         generate analysis queries              |
-                 |                              |
-         solve with Z3 (or enumerate)           |
-                 |                              |
-         independent witness replay             |
-                 |                              |
-       evidence + question -------> owner decision
+{"type": "bool"}
+{"type": "int", "min": <int>, "max": <int>}           # inclusive finite integer range (no wraparound)
+{"type": "int", "values": [<int>, ...]}                # explicit finite integer set
+{"type": "enum", "values": [<str>, ...]}               # model-scoped nominal enum (non-empty, unique)
+{"type": "optional", "of": <TypeDef>}                  # total optional/nullable (no 3-valued null)
+{"type": "record", "fields": {<name>: <TypeDef>, ...}} # fixed-shape record
+{"type": "set", "of": <TypeDef>, "max_len": <int>=0>}  # bounded mathematical set (unique, unordered)
+{"type": "seq", "of": <TypeDef>, "max_len": <int>=0>}  # bounded ordered sequence (duplicates allowed)
+{"type": "ref", "name": "<type_name>"}                 # reference to top-level types.<type_name>
 ```
 
-Start with small models written by hand. Add automated extraction once the team can tell when a translation has changed the answer.
+Inline `enum` / `record` declarations are distinct nominal sorts; share a sort across fields via top-level `types` and `{"type": "ref", "name": "..."}`. Floats, general strings, recursion, unbounded collections, and arbitrary code are rejected.
 
-## Responsibilities
+### Pure-expression BNF grammar
 
-| Component | Input | Responsibility and output |
-| --- | --- | --- |
-| Source reader | Selected files at a fixed revision | Preserve exact excerpts, paths, roles and content digests |
-| Specification compiler | Excerpts, assumptions and proposed observations | Produce reviewable IR, list every unmodeled obligation and expose open decisions |
-| IR validator | Candidate IR | Check types, finite domains, references and supported operators |
-| Query generator and Z3 backend | Validated IR and resource limits | Execute the standard mathematical analyses, extract candidate witnesses and report coverage |
-| Replay checker | Frozen model, scenario and candidate behaviors | Check admissibility, each rule and both observations directly |
-| Reporter | Replayed evidence and coverage | Group examples by decision and render the question in Markdown and JSON |
-| Revision checker | Prior review, owner decision and proposed model | Replay decisions and run the [clarification checks](analysis.md#checking-a-clarification) |
+```ebnf
+expr        := let_expr | if_expr | quant_expr | iff_expr
+let_expr    := "let" IDENT "=" expr "in" expr
+if_expr     := "if" expr "then" expr "else" expr
+quant_expr  := ("forall" | "exists") IDENT "in" domain ":" expr
+             | ("sum" | "count") IDENT "in" domain ":" expr
+domain      := "range" "(" expr "," expr ")"           (* half-open [start, end), statically bounded *)
+             | expr                                    (* set<T> or seq<T> *)
 
-Search and replay have different jobs. Replay should accept candidate data from any producer, check it against the frozen rules and recompute the observations. It must ignore cached verdicts. A separate code path can catch a search or serialization error. Both paths can still share a mistaken translation of the prose.
+iff_expr    := impl_expr ( "iff" impl_expr )*
+impl_expr   := or_expr ( "implies" or_expr )?          (* right-associative *)
+or_expr     := and_expr ( "or" and_expr )*
+and_expr    := not_expr ( "and" not_expr )*
+not_expr    := "not" not_expr | cmp_expr
+cmp_expr    := add_expr ( ("==" | "!=" | "<" | "<=" | ">" | ">=") add_expr )?
+add_expr    := mul_expr ( ("+" | "-") mul_expr )*
+mul_expr    := unary_expr ( "*" unary_expr )*
+unary_expr  := "-" unary_expr | postfix
+postfix     := primary ( "." IDENT )*
+primary     := INT | "true" | "false" | "none" | STRING
+             | ("x" | "b") "." IDENT
+             | IDENT
+             | IDENT "(" (expr ("," expr)*)? ")"
+             | "(" expr ("," expr)+ ")"                (* tuple -> anonymous record {_0, _1, ...} *)
+             | "(" expr ")"
+             | "[" (expr ("," expr)*)? "]"             (* seq literal *)
+             | "{" (expr ("," expr)*)? "}"             (* set literal *)
+```
 
-## A small model first
+### Key typing and semantic rules
 
-Use finite sets of records, integers, booleans and bounded sequences. Start with membership, comparisons, ordering, bounded iteration and sums. Require explicit domains and deterministic observations. Reject unknown operators, unbound fields, invalid references and unbounded collections. Never run code from an input document.
+- **Enum literals:** Bare `STRING` literals are valid only in an enum-typed context; `==` / `!=` require identical nominal enum sorts.
+- **Total `optional<T>`:** `none`, `some(e)`, `is_none(e)`, `is_some(e)`, `coalesce(e, default)`. No SQL 3-valued null propagation.
+- **Integer division/modulo:** Euclidean `div(a, k)` / `mod(a, k)` matching SMT-LIB 2 (`a = k * div(a, k) + mod(a, k)`, `0 <= mod(a, k) < k`) with **positive literal divisors `k > 0` only** (`validate` rejects zero/negative/non-literal divisors). Total helpers `div_or(a, b, fallback)` / `mod_or(a, b, fallback)` handle variable divisors (returning `fallback` when `b == 0`).
+- **Collections:** `len(s)`, `get(s, i, default)` (total on `seq`), `contains(s, v)`, `distinct(s)` (`seq -> bool`), `to_set(s)` (`seq -> set`), `subset(a, b)`, `union(a, b)`, `inter(a, b)`, `diff(a, b)`. Empty folds/quantifiers: `forall -> true`, `exists -> false`, `sum -> 0`, `count -> 0`. `sum`/`count` count unique elements on `set<T>` and positions on `seq<T>`. `set` equality is order-insensitive; `seq` equality is order-sensitive.
+- **Numeric helpers:** `min(a, b)`, `max(a, b)`, `abs(a)`.
+- **Ranges & shadowing:** Half-open `range(start, end)` (`start <= i < end`) with static finite upper bound required on quantifier/fold domains. `let` and quantifier binders must not shadow `x`, `b`, or enclosing binders.
+- **Per-slot signatures:**
+  - `domain_constraints[].expr`, `permitted_variations[].scope.when`: `x -> bool`
+  - `obligations[].expr`, `assumptions[].expr`, `competing_readings[].readings[].expr`, `consumer_assumptions[].expr`: `(x, b) -> bool`
+  - `observers[].expr`, `permitted_variations[].scope.expr` / `invariant_expr`: `(x, b) -> T`
 
-The [example](../examples/resume.md) needs only these ingredients.
+### Canonical typed JSON AST & dual SHA-256 digests
 
-| Part | Declaration |
-| --- | --- |
-| Inputs | Log with two fixed records and checkpoint in `{6, 7, 8}` |
-| Candidate behavior | Sequence of stored IDs of length 0 through 2 |
-| Constraints | All higher IDs present, all returned IDs at least the checkpoint, adjacent IDs strictly increasing |
-| Consumer state | Sum of stored values through the checkpoint |
-| Observation | Starting sum plus the sum of values in the response |
-| Comparison | Integer inequality |
+Every expression lowers to tagged JSON AST nodes (`{"op": "<kind>", "type": <canonical_type>, ...}`: `const`, `var`, `field`, `call`, `if`, `let`, `quant`, `record`, `seq_lit`, `set_lit`; tuples desugar to records `_0`, `_1`, ...). Canonical JSON serialization uses UTF-8, `sort_keys=True`, `separators=(",", ":")`, `ensure_ascii=True`.
 
-Expose the source for each constraint and for the observation separately. The log size and fixed snapshot belong to the assumptions. The rule about higher IDs belongs to R2. The initial sum comes from the example subscriber. A reviewer must be able to change any one of these without rewriting the search.
+- **`model_ast_digest`:** SHA-256 over semantic schema version, `id`, `types`, `inputs`, `behavior`, canonical typed ASTs for `domain_constraints`, `assumptions`, `obligations`, `competing_readings`, `permitted_variations` (typed `scope` only), `observers`, `consumer_assumptions`, referenced `source_clauses` IDs, and `coverage` statuses. **Excludes** `title`, `note`, `consumer`, `clauses[].text`, file paths, line numbers, `sha256`, tool/solver versions, and expression whitespace/parentheses.
+- **`source_clauses_digest`:** SHA-256 over `source_file` and sorted `clauses[]` entries (verbatim `text`, `file`, `line_start`, `line_end`, `sha256`). Any prose edit flags **Model Trust Gate** artifacts as stale.
 
-Begin with exhaustive enumeration for tiny cases as an executable reference for the semantics. Bound the number of inputs, candidates per input, elapsed time and memory. Do not silently reduce declared domains to fit the budget.
+## 6. CLI contract, exit codes, stdout JSON, and evidence bundles
 
-Implement a compiler from the IR to Z3 for a deliberately limited, decidable fragment of finite-domain models. Start with booleans, bounded mathematical integers, enums, fixed-shape records and size-bounded collections. Support linear integer arithmetic, conditionals, Boolean connectives, comparisons and explicitly bounded iteration over declared domains. Lower bounded sequences to a length and a finite collection of slots, with explicit constraints for valid indices and canonical padding. Expand finite quantification or compile it symbolically only when the transformation preserves the declared semantics. Initially reject unsupported arithmetic, unbounded recursion and arbitrary user code.
+### Four focused commands (+ `--version`)
 
-The IR should distinguish shared input variables from behavior variables, modeled obligations from modeling assumptions, and observation expressions from constraints. Every symbol has a type and declared finite domain; every obligation has provenance. Required inputs must be defined independently of the behavior rules. Otherwise a missing behavior could disappear by being excluded from the input domain. Observation expressions must be defined over every permitted behavior.
+```sh
+underspec validate <model.json> [--skip-source-check]
+underspec check    <model.json> [--decisions <decisions.json>] [--reading <group>=<id> ...] \
+                   [--out <dir>] [--timeout-ms 10000] [--max-seconds 60] \
+                   [--cross-check cvc5] [--cvc5-bin <path>] [--keep-smt] [--skip-source-check]
+underspec recheck  <baseline.json> <revised.json> [--baseline-reading <group>=<id> ...] \
+                   [--reading <group>=<id> ...] [--decisions <decisions.json>] [--out <dir>] \
+                   [--timeout-ms 10000] [--max-seconds 60] [--cross-check cvc5] [--cvc5-bin <path>] \
+                   [--keep-smt] [--skip-source-check]
+underspec replay   <model.json> <witness.json>... [--allow-digest-mismatch]
+underspec --version
+```
 
-For disagreement queries, instantiate the behavior variables twice while sharing the input variables. Constrain each instance with the same obligations and assert observable inequality. For a clarification, instantiate the original and revised rules in a common domain. For feasibility, check admitted inputs independently of whether the pair query is satisfiable; use finite input enumeration first, and add more efficient sound techniques as needed. See [analysis semantics](analysis.md#four-standard-queries).
+- **No silent pinning:** `check` never silently defaults a `competing_readings` group to its first entry. Passing `--decisions` applies `pinned_readings` explicitly (still overridable via `--reading`).
+- **`recheck` reading-pin rule:** Use `--baseline-reading` and `--reading` to compare `old[group=chosen]` against a resolved `new` model. Unpinned open-vs-resolved comparisons or mismatched active reading pins are refused with `exit 2`.
+- **`replay` digest policy:** Fails closed with `exit 2` when `witness.model_ast_digest != model.model_ast_digest`. Passing `--allow-digest-mismatch` runs replay anyway and explicitly emits `"digest_match": false`.
 
-The solver backend returns a typed result with SAT, UNSAT or UNKNOWN, plus details of any interruption, assumptions and bounds. Decode SAT assignments into concrete IR values and replay them using the independent evaluator. Compare the Z3 encoding and reference enumeration on small domains, including inconsistent rules, intentional variation, negative results and interrupted searches. Require agreement before trusting the symbolic backend for the supported fragment. Record the exact query or its reproducible representation, model digest, solver version, encoding version, scope, result and limits. A solver's unknown or error response must remain inconclusive.
+### Exit codes & `status` enum
 
-Enumeration and solver backends must share one declarative model contract and observation semantics. Evaluate bounded search capability before adding a larger collection of verification engines. A solver invocation alone adds little value if the translation, bounds and results cannot be reproduced.
+| Exit | `status` | Applies to | Meaning |
+| ---: | --- | --- | --- |
+| `0` | `"valid"` / `"clean"` / `"replay_ok"` | `validate` / `check`,`recheck` / `replay` | Clean bounded verdict (`clean_scope: "full_spec" \| "model_only" \| null`, `full_spec_clean_eligible: bool`). Note: `clean_scope: "model_only"` realizes [ADR-0005](adr/0005-cli-skill-delivery-surface-and-exit-contract.md)'s *model-clean-only* semantics. |
+| `10` | `"findings"` | `check`, `recheck`, `replay` (mismatch) | Verified findings (`divergence`, `totality_hole`, `inconsistent`, `reading_conflict`, `consumer_assumption_violated`, `regression`, or `replay_failed` on witness mismatch). |
+| `20` | `"incomplete"` | `check`, `recheck`, `validate` (drift) | Incomplete / inconclusive (`incomplete_reasons`: subset of `solver_unknown`, `timeout`, `profile_cap_exceeded`, `bounds_truncated`, `source_prose_drifted`). Never collapsed into `0`. |
+| `2` | `"input_error"` | All | Schema/parse/type error, orphan or unaccounted clause, invalid/mismatched reading pin, digest mismatch on `replay`, or missing requested `cvc5` binary. |
+| `1` | `"internal_error"` | All | Unexpected tool crash. |
 
-## Future temporal verification
-
-For stateful contracts, extend the model to declared initial states, external inputs, legal transitions and observations at explicitly aligned milestones. Use self-composition: two copies of the transition system share the same initial scenario and external events, while permitted choices may differ. The analysis searches for different consumer-visible observations at equivalent points in the histories.
-
-A future backend could compile a supported temporal IR into a paired TLA+ model and run Apalache or TLC against an invariant requiring observational agreement. This uses established model-checking technology, as in Specular, but asks a different question about the specification's permitted behaviors. See Lamport and Schneider's [Verifying Hyperproperties With TLA](https://www.cs.cornell.edu/info/people/fbs/publications/hyper-2ieee.pdf).
-
-Do not compare different external events or unrelated intermediate states and call the result ambiguity. State explicitly whether scheduling is a shared environmental input or a permitted implementation choice. Bound traces, define completion and distinguish a missing bounded completion from an impossible behavior. Liveness and fairness require separate analysis; the first release makes no liveness or unbounded-history claims.
-
-## Replayable evidence
-
-A review bundle should contain its format version, source digests and excerpts, the frozen IR and assumptions, named observations, engine and encoder versions, backend identity and solver version, resource limits, exact analysis queries or reproducible query representations, coverage, results, witnesses and findings. Preserve the model used for the original run. Rebuilding it with a fresh agent call is a new review.
-
-This illustrative JSON fragment shows the part of one finding replay needs from the search. The model, clauses and observer are referenced by ID within the bundle. The question is display text and plays no role in replay.
+### Stdout summary JSON envelope (`underspec.result/v1`)
 
 ```json
 {
-  "kind": "divergence",
-  "model": "resume-v1",
-  "clauses": ["R1", "R2", "R3"],
-  "scenario": {
-    "events": [{"id": 7, "delta": 5}, {"id": 8, "delta": 2}],
-    "checkpoint": 7,
-    "initialTotal": 5
+  "schema_version": "underspec.result/v1",
+  "tool_version": "0.1.0",
+  "command": "validate | check | recheck | replay",
+  "status": "valid | clean | replay_ok | findings | incomplete | input_error | internal_error",
+  "exit_code": 0,
+  "model_id": "...",
+  "model_ast_digest": "sha256:...",
+  "source_clauses_digest": "sha256:...",
+  "full_spec_clean_eligible": false,
+  "clean_scope": "full_spec | model_only | null",
+  "reading_profile": {"CR_R5_shipping_basis": "pre_discount_total"},
+  "coverage_summary": {
+    "modeled": 0,
+    "competing_readings": 0,
+    "abstracted": 0,
+    "unmodeled_unsupported": 0,
+    "non_normative": 0
   },
-  "observer": "sum-every-delivery",
-  "alternatives": [
-    {"response": [8], "observed": 7},
-    {"response": [7, 8], "observed": 12}
+  "incomplete_reasons": [],
+  "findings": [
+    {
+      "group_id": "...",
+      "kind": "divergence | totality_hole | inconsistent | reading_conflict | consumer_assumption_violated | regression",
+      "observer_id": null,
+      "permitted": false,
+      "permitted_by": [],
+      "total_count": 10,
+      "count_is_exact": true,
+      "blame_core": [
+        {"id": "R3_pii_purge_30d", "kind": "obligation | assumption | domain_constraint", "source_clauses": ["R3"]}
+      ],
+      "sample_witnesses": []
+    }
   ],
-  "question": "May the server replay the checkpoint event?"
+  "errors": [
+    {"code": "...", "path": "$.obligations[0].source_clauses", "message": "...", "clause_ids": []}
+  ],
+  "bundle_path": "./evidence"
 }
 ```
 
-Replay must reject a changed total, an unknown ID, a response in the wrong order or a pair with identical observations. Validate any derived state, including the starting total. Replay of a positive witness only needs to evaluate two behaviors. Reproducing a claim that no pair exists requires rerunning the complete bounded check or validating a suitable proof artifact from the recorded backend when available.
+`sample_witnesses` in stdout is capped at **3 per finding group**; full witness sets live in `--out <dir>/bundle.json` and `witnesses/<witness_id>.json`. For `replay`, include `"digest_match": true | false` (explicitly `false` when `--allow-digest-mismatch` is used).
 
-## Proposed CLI
+### `--out <dir>` evidence bundle layout
 
-These commands sketch the desired interface. None ship yet.
-
-```sh
-underspec check resume.model.json --out review.json
-underspec replay review.json
-underspec recheck review.json --model revised.model.json --decision decision.json
+```text
+<out>/
+├── summary.json          # exact copy of stdout summary JSON (includes tool_version)
+├── bundle.json           # full evidence: AST digests, tool_version, z3_version, optional cvc5_version, effective solver_params, per-profile verdicts, full Coverage Ledger, MUS cores, all findings & witness refs, Model Trust Gate data
+├── trust_gate.md         # zero-solver-syntax human review doc (Coverage & Assumption Card, Clause Provenance Table w/ deterministic template-English, Sanity Witness Pack, conflict core mapping)
+├── witnesses/
+│   └── <witness_id>.json # standalone O(1) replayable Witness records
+└── smt/                  # emitted only when --keep-smt is passed
+    └── *.smt2
 ```
 
-- `check` searches a declared model. Print a short human review and save structured evidence.
-- `replay` validates saved evidence offline. If the source on disk has changed, distinguish a successful historical replay from evidence for the current revision.
-- `recheck` compares the revision with the owner decision. Report changed scope, unresolved cases and newly introduced disagreements separately.
+### Standalone Witness replay record (`underspec.witness/v1`)
 
-For the initial agent workflow, the skill reads the Markdown specification and proposes the JSON model; the CLI never needs an LLM. An integrated `underspec review spec.md` command is unnecessary until the client workflow has proven its value. Show extracted rules and omitted clauses before someone relies on the result. An unreviewed translation stays labeled as such, even when replay succeeds.
+```json
+{
+  "schema_version": "underspec.witness/v1",
+  "witness_id": "w_001",
+  "model_ast_digest": "sha256:...",
+  "reading_pin": {"CR_R5_shipping_basis": "pre_discount_total"},
+  "kind": "divergence | totality_hole | reading_split | consumer_assumption_violation | sanity_admitted | sanity_forbidden | regression",
+  "input": {},
+  "behavior": {},
+  "behavior_alt": null,
+  "observer_id": null,
+  "observer_values": null,
+  "competing_group_id": null,
+  "reading_a": null,
+  "reading_b": null,
+  "accepted_by": null,
+  "rejected_by": null,
+  "assumption_id": null,
+  "permitted_by": [],
+  "blame_core": [],
+  "expected_verdict": "divergence | totality_hole | reading_split | assumption_violated | admitted | forbidden | regression"
+}
+```
 
-## Repository integration
+## 7. Decision persistence, prose-drift detection, and zero-LLM CI
 
-Start with a read-only local review. Write only requested outputs. Never modify a specification, post a comment or mark a decision accepted as a side effect of analysis. Render the report from the saved evidence so a human and an agent can inspect the same cases.
+Per [ADR-0007](adr/0007-decision-persistence-and-drift-lifecycle.md):
 
-Treat repository content as untrusted input. Limit context to selected sources, keep raw source material out of public logs and make any transfer to a hosted model explicit. A review bundle can contain proprietary excerpts and should inherit the source's access restrictions.
+- **Committed layout (`.underspec/<model_id>/`):**
+  - `model.json` — current **Formal Model** (`underspec.model/v1`; sole mathematical source of truth).
+  - `decisions.json` — owner governance ledger (`underspec.decisions/v1`; CODEOWNERS-protectable, excluded from `model_ast_digest`).
+  - `baseline.json` — optional committed **Baseline** snapshot of the last owner-approved `model.json` (self-contained even in shallow CI clones).
+  - `witnesses/*.json` — curated **Regression Witnesses** (`underspec.witness/v1`).
+- **Gitignored:** `.underspec/out/` for ephemeral `--out` bundles. All CLI commands also accept explicit paths outside `.underspec/`.
+- **`decisions.json` (`underspec.decisions/v1`) fields:**
+  - `schema_version`: `"underspec.decisions/v1"`, `model_id`
+  - `trust_gate`: `{status: "approved" | "pending" | "stale", approved_by, approved_at, model_ast_digest, source_clauses_digest, source_file_sha256?, reviewed_clauses: [{clause_id, sha256}]}`
+  - `pinned_readings`: `Record<group_id, reading_id>`
+  - `dispositions[]`: `{id, target_kind: "finding" | "splitting_witness" | "assumption" | "coverage_clause", target_id, action: "clarify_prose" | "pin_reading" | "declare_permitted_variation" | "accept_assumption" | "reject_assumption" | "mark_out_of_scope", source_clauses, clause_digests, owner, decided_at, rationale, witness_refs, model_ref?}`
+  - `regression_witnesses[]`: `{witness_id, file, origin: "trust_gate_sanity" | "resolved_finding" | "splitting_witness" | "permitted_variation" | "negative_control", linked_disposition_id?, expected_verdict}`
+  - Agents may edit `model.json`, promote candidate witness files, and draft *pending* entries; only human owners approve `trust_gate`, update `baseline.json`, or finalize `pinned_readings` and `dispositions[]`.
+- **Offline prose-drift detection** (CRLF normalized to `\n`, trailing per-line spaces trimmed; same normalization for `clauses[].sha256` and `source_file_sha256`):
+  - `line_shifted`: exact `clause.text` still matches contiguously in `clause.file` → non-blocking warning; does not invalidate `trust_gate` or dispositions.
+  - `text_changed` / `clause_missing`: marks clause stale, flips `trust_gate` to `stale`, invalidates only referencing dispositions.
+  - `unindexed_file_change`: `source_file_sha256` changed while all indexed clauses match and non-empty normalized content exists outside matched spans → blocks `full_spec_clean_eligible: true` until triaged.
+  - Any `model_ast_digest` change flips `trust_gate` to `stale` and triggers fail-closed `exit 2` on old-digest `replay`.
+  - Substantive drift exits **`20` (`incomplete`)** with `incomplete_reasons: ["source_prose_drifted"]`; `--skip-source-check` permits model-only runs (`clean_scope: "model_only"`, `full_spec_clean_eligible: false`).
+- **Zero-LLM 4-command CI sequence:**
+  1. `underspec validate .underspec/<id>/model.json`
+  2. `underspec replay .underspec/<id>/model.json .underspec/<id>/witnesses/*.json`
+  3. `underspec check .underspec/<id>/model.json --decisions .underspec/<id>/decisions.json --out .underspec/out/<id>`
+  4. `underspec recheck .underspec/<id>/baseline.json .underspec/<id>/model.json` (when `baseline.json` exists and its `model_ast_digest` differs from `model.json`)
 
-In CI, separate run completion from findings and owner decisions. A new question can be advisory while a previously approved acceptance case is enforced. A timeout or stale source must remain visible to either policy.
+## 8. What Underspec builds
+
+| Component | Responsibility |
+| --- | --- |
+| Envelope & provenance validator | Validate `underspec.model/v1` and `underspec.decisions/v1`, orphan-`source_clauses` rejection, 5-bucket **Coverage Ledger**, and offline prose-drift checks |
+| Expression parser, typechecker & AST | Parse pure-expression BNF (no `eval`), static typecheck, emit canonical typed JSON AST and dual SHA-256 digests |
+| SMT-LIB 2 emitter & Z3 backend | Model-scoped datatype lowering, primitives 1–6, 3-tier **Totality**, deterministic deletion-based MUS, best-effort minimization, optional subprocess `cvc5` `UNSAT` cross-check |
+| Concrete O(1) AST evaluator | Standalone witness replay (`replay`) and test-only small-domain differential enumerator oracle |
+| Evidence & Trust Gate renderer | Emit `summary.json`, `bundle.json`, `trust_gate.md` (deterministic template-English renderings), standalone `witnesses/*.json`, and optional `smt/*.smt2` |
+| Compact Agent Skill | Single-source `skills/underspec/SKILL.md` (two-pass translation, 4-command CLI sheet, two-checkpoint owner loop, baseline raw-Z3 methodology compatibility) |
+
+## 9. Security and repository boundaries
+
+- Read-only with respect to **Specifications**: never edit prose, post PR comments, or auto-approve `decisions.json` as a side effect of analysis.
+- Treat repository specs and model JSON as untrusted data; no executable code loading, no shell interpolation, zero network calls.
+- Evidence bundles may contain proprietary excerpts and inherit source access restrictions. Keep ephemeral `--out` bundles in gitignored `.underspec/out/`.
+
+## 10. Post-MVP directions
+
+Multi-step stateful lifecycles (TLA+ self-composition via Apalache/TLC), relational structural models (Alloy 6), arbitrary binary tolerance predicates for **Observation Equivalence**, cross-model (`k = 3` LLM) translation ensembles, MCP server packaging, and public PyPI publication are deferred until Stage 1 and Stage 2 of [ADR-0006](adr/0006-preregistered-falsification-protocol.md) demonstrate incremental value.

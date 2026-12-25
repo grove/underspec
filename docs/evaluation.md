@@ -1,103 +1,94 @@
 # Build and evaluation plan
 
-[Underspec](../README.md) · Proposed milestones
+[Underspec](../README.md) · Preregistered falsification protocol (reconciled with [ADR-0006](adr/0006-preregistered-falsification-protocol.md))
 
-The project must demonstrate two things: trustworthy computational evidence within a declared model, and measurable added value over a capable coding agent with a good specification-review skill. Test these separately. A useful agent prompt and a few successful examples are insufficient grounds for a standalone tool.
+The project must demonstrate two things separately: (1) trustworthy, replayable computational evidence within a declared **Formal Model**, and (2) measurable added value over a capable coding agent with a strong specification-review skill and ordinary engineering tools (including direct access to Z3).
 
-The experiment is intended to falsify the product hypothesis if the evidence warrants it. A coding agent can already call solvers and write tests. We need to demonstrate that a reusable, independently executable engine produces better results or substantially reduces the effort required to achieve them.
+This protocol **supersedes PR #1's monolithic single-run 40-case U6 pilot** (`+3` net historical decisions recovered on `N = 20`), which was shown to be statistically underpowered (exact two-sided McNemar `p = 0.250–0.375`, ~15% false-positive rate under 30% null discordance, `< 19%` power for a true `+15 pp` gain; see [#5](https://github.com/grove/underspec/issues/5)). Meanwhile, the [baseline raw-Z3 stress test](https://github.com/grove/underspec/issues/8) demonstrated that a structured-prompt agent with raw Z3 is much stronger than initially assumed on pre-decomposed specs (8/8 verdict classes, 8/8 weak-fix traps), while exposing ~93.4 KB of repeated boilerplate, non-minimal `unsat_core()` footguns, single-model overlap undercounting, global `EnumSort` collisions, and zero native multi-reading/provenance layer.
 
-## 0. Establish the agent-skill baseline
+The experiment is explicitly designed to **falsify** the standalone product hypothesis if evidence warrants it. There are no evaluation results yet.
 
-Before a general engine is built, write a small, provider-independent specification-review skill. Use the review method and authority/source rules in [product design](product.md), and the formal questions in [analysis](analysis.md). An agent equipped with the skill must be allowed to construct and execute its own analyses, including Z3 or exhaustive search. Do not make the baseline wait for or depend on the Underspec CLI.
+## 1. Three-stage gated falsification funnel
 
-On the reconnect example, the pricing/order-of-operations example and an intentional-variation control, capture the agent's candidate questions, clauses, assumptions, observables, analysis scripts (if any), missed cases and cost. Include an independently authored reference interpretation and negative control. Record what the agent repeatedly implements or gets wrong; use those observations to prioritize the engine rather than broadening the IR preemptively. These are development cases only, not final evaluation results.
+| Stage | Scope & sample | Trials & graders | Purpose |
+| --- | --- | --- | --- |
+| **Stage 1 — Automated Engine & Replay Gate** | 12–16 frozen **Formal Models** (synthetic multi-rule scaling families + corpus-shaped cases including negative controls and `v1 -> v2` weak-fix revisions) | `K = 3–5` trials per arm (`A2-RawZ3` vs. `A2-CLI`, plus `A4` replay); **0 human grading**, 100% deterministic code graders | Isolate pure engine, schema-contract, totality, MUS, multi-reading, and replay value before incurring human review cost. |
+| **Stage 2 — Lean End-to-End Falsification Pilot** | 12–16 held-out, git-scrubbed, **un-decomposed** prose **Specifications** (8–10 underspecified + 4–6 negative controls: explicit rule, intentional freedom, inconsistent rules, insufficient evidence), each paired with a `v1 -> v2` revision | `K = 3` independent trials per task across `A0`, `A1`, `A3`, and `A4`; deterministic checks + blinded two-reviewer grading (reporting Cohen's `κ`) | Measure end-to-end value on realistic messy prose, translation faithfulness, **Model Trust Gate**, and offline revision persistence. |
+| **Stage 3 — Confirmatory Study (post-MVP, out of scope)** | Powered a priori from Stage 2's empirical variance across `>= 2` frontier model families (typically `N = 30–50` positive + `20–30` controls, cluster-adjusted SEs) | Preregistered separately after Stage 2 passes | Confirm generalizability only if Stage 2 justifies standalone investment. |
 
-**Exit condition.** The baseline skill is documented and usable by a coding agent with ordinary tools. Its methodology asks for competing permitted outcomes, separate feasibility checks, clarification rechecks, and explicit limits. Fix its version before comparative runs. The engine-assisted variant must use the same review instructions plus access to the CLI; improvements to the methodology itself are made available to both variants.
+The existing 8-case [adversarial benchmark corpus](../benchmarks/corpus/README.md) (`benchmarks/corpus/specs/`) and [worked example](../examples/resume.md) are **development and decision testbeds only** — never held-out Stage 2 evaluation splits.
 
-Proceed through the ordered [implementation roadmap](implementation.md), evaluating the reference engine and the Z3 backend separately from the model translation.
+## 2. Five-arm ablation ladder (`A0`–`A4`)
 
-## 1. Implement the IR and reference checker
+| Arm | Setup | Contrast isolated |
+| --- | --- | --- |
+| **A0** | Bare coding agent + ordinary tools (`bash`, Python, Z3) | Unassisted baseline (sanity contrast, `K = 3`) |
+| **A1** | Agent + fixed `skills/underspec/SKILL.md` methodology + raw Z3/Python (no Underspec CLI) | `A1 - A0` = **Methodology (skill) gain** |
+| **A2** | Identical frozen reviewed **Formal Model**: `A2-RawZ3` vs. `A2-CLI` | `A2-CLI - A2-RawZ3` = **Pure engine & schema-contract gain** |
+| **A3** | Agent + identical `SKILL.md` (+ 1-page CLI command sheet) + Underspec CLI | `A3 - A1` = **End-to-end incremental value** (`A2 - A3` exposes translation gap) |
+| **A4** | Revision persistence (`v1 -> v2` after owner disposition): `A4-Baseline` (`A1` + saved `v1` Markdown notes + `v2` prose) vs. `A4-Underspec` (offline `underspec recheck` with **0 LLM calls**; agent invoked only on new findings, `UNKNOWN`, or unmodeled/changed **Coverage Ledger** clauses) | `A4-Underspec - A4-Baseline` = **Persistent replay & CI regression gain** |
 
-Start with the [reconnect example](../examples/resume.md). Define a small typed, versioned intermediate representation (IR) and its concrete semantics. Build the local reference checker that can validate a hand-authored model, enumerate responses, export evidence and replay it independently. Implement the four standard analyses (consistency, completeness, underspecification and clarification verification) for tiny finite domains. Keep the Python example as a reference for the expected results.
+Gains from `A1 - A0` alone are **not** evidence for the standalone engine.
 
-| Fixture | Expected result |
+## 3. Hard integrity gates, pass thresholds, and pivot rules
+
+### Hard integrity gates (Stage 1 & Stage 2, zero tolerance)
+
+- `100%` of claims labeled `checked` pass standalone `underspec replay`.
+- `0` false `full_spec_clean_eligible: true` verdicts on non-total, inconsistent, or unmodeled controls.
+- No increase in unnecessary interruptions (false alarms) on negative controls relative to `A1`.
+
+### Stage 1 pass threshold
+
+- Strictly higher verdict/regression reliability than `A2-RawZ3` (`>= +15 pp` on **Totality**, infeasibility, multi-reading, or revision traps), **OR**
+- Verdict parity with `>= 2×` lower tokens-to-success, authoring size, or wall-clock cost.
+
+### Stage 2 pass threshold
+
+- **(i) Discovery uplift:** paired mean recovery `>= +20 pp` over `A1` with positive `pass^3` consistency; **OR**
+- **(ii) Efficiency & persistence win:** recovery within `5 pp` of `A1`, `>= 40%` lower total cost/tokens or reviewer effort, **AND** `>= 90%` offline `v1 -> v2` `recheck` coverage with `0` LLM calls.
+
+### Pre-committed 3-way pivot rules
+
+| Observed outcome | Action |
 | --- | --- |
-| Checkpoint 7, additive subscriber | Replayed divergence with totals 7 and 12 |
-| Same contract, subscriber ignores repeated IDs | Different responses, one observable total of 7 |
-| Only checkpoint 7 is protected | Checkpoint 8 still allows totals 7 and 9 |
-| Strictly greater than the checkpoint | Exactly one response for each of 6, 7 and 8 |
-| Require and forbid event 8 at checkpoint 7 | No valid behavior for that required input, even if other inputs are feasible |
-| Contradictory rules for all inputs | Consistency fails; lack of disagreements must not pass the review |
-| Original required domain with a missing response at one input | Totality fails independently of pair search |
-| Revised rule removes checkpoint 7 from the domain | Clarification fails because it drops the original case |
-| Candidate has a fabricated total or nonexistent event | Replay rejects the evidence |
-| Empty input domain, unsupported clause or interrupted search | Inconclusive coverage with a reason |
+| `A2` passes, `A3 ≈ A1` | Translation / **Model Trust Gate** bottleneck — fix translation before adding solver features. |
+| `A3 ≈ A1` on `v1`, `A4` wins clearly | Narrow product thesis to **executable decision persistence / CI regression checking**. |
+| Only `A1 - A0` wins (`A2`, `A3`, `A4` fail) | Standalone product hypothesis falsified — keep open-source `SKILL.md` and drop standalone engine. |
 
-**Exit condition.** All fixtures produce the expected results offline using the same generic checker, without an agent or generated executable test code. A clean checkout can reproduce the disagreement and the revised check from the saved inputs. Changing the order of enumeration preserves the result classes. A candidate invented by an agent or supplied by hand is held to the same replay rules.
+## 4. What to measure
 
-## 2. Test whether the model generalizes
-
-Implement a second case without adding a special branch to the search code. Use the [discount and voucher example](product.md#a-second-kind-of-decision) with an order worth 100 dollars. Start with separate readings, one charging $70 and the other $72. Then supply an authoritative rule that fixes the order. The revised review must honor that source.
-
-Add a third case with deliberately unspecified behavior, such as the order of tied records in a response consumed as a set. Change the consumer to one that selects the first record. The same response pair should now have a visible effect. If arbitrary order is explicitly allowed, raise the caller's reliance on order for review.
-
-**Exit condition.** The checker distinguishes variation within a single model, disagreement across readings and a caller depending on intentionally unspecified behavior. Each case has a negative control where a question would waste the reviewer's time.
-
-## 3. Implement Z3 and demonstrate computational leverage
-
-Use the enumerator as an oracle for small cases and implement the selected Z3 backend. Compile the same typed IR into solver expressions; generate standard queries from the model rather than accepting agent-authored executable checkers. Implement SAT witness decoding and independent replay, query-level UNSAT reporting, and UNKNOWN handling. Establish feasibility separately for every input in the initial finite scope. Reject unsupported model constructs visibly.
-
-Run differential tests over models and revisions generated from the supported IR. Include deliberately malformed models, bounded integers at their limits, collection lengths and padding, observer equivalence, an empty input domain, required inputs without outcomes, varied rule combinations and clarification regressions. Require agreement of completed result classes, and independently replay all witnesses. Check that proof of absence of divergent pairs cannot clear a non-total model. A replay mismatch or encoding discrepancy blocks the corresponding verified result.
-
-Create synthetic families of interacting rules with known disagreements, known unique outcomes and inconsistent requirements. Vary the number of rules, inputs and possible responses. Withhold the triggering inputs from the search system.
-
-Measure how many scenarios the engine covers, how long search and replay take, and where the resource limits intervene. Compare the symbolic results with exhaustive enumeration wherever that remains feasible. Retain larger cases with independently justified expected result classes, and require replay for every positive witness. Evaluate feasibility separately from absence of divergence.
-
-**Exit condition.** The engine discovers witnesses on previously unseen models without being told the triggering input or using a case-specific checker. It can distinguish completed negative results from unknowns. Demonstrate a case family where symbolic search materially extends feasible coverage over enumeration within the same budget. If it cannot, investigate the encoding and supported fragment before broadening the product.
-
-## 4. Introduce a coding agent
-
-Give the agent a Markdown spec and selected context. Build the ambiguity-preserving specification compiler: ask the agent to extract obligations, cite exact passages, identify unsupported clauses, preserve unspecified choices, propose a consumer and label assumptions. Check the resulting IR against the hand-authored cases. Keep data, rules and observations inspectable. A provenance or translation review is separate from a successful Z3 check.
-
-Deliberately change one sentence at a time. Specify the boundary, change the meaning of the checkpoint or remove a consumer. Check that the proposal follows the edit. Record missed clauses, invented constraints, unjustified observations and incorrect authority assignments separately from search errors.
-
-**Exit condition.** A reviewer can trace a finding back to the relevant clauses, correct a translation and rerun the check without asking the agent to rebuild the entire review. A relevant omission remains visible in the report.
-
-## 5. Compare with a coding agent alone
-
-Use a small, held-out pilot before expanding to more engines. The following numbers are experimental design choices. There are no results yet.
-
-1. Collect 20 historical spec snapshots taken before a maintainer clarified a consequential behavior. Pair them with 20 controls covering explicit rules, intentional freedom, inconsistent rules and insufficient evidence. Keep development examples out of the pilot.
-2. Hide subsequent discussions, fixes and tests. Freeze the accessible context at each snapshot. Keep related revisions in the same split. Record the original decision and acceptable alternate phrasings before either system runs.
-3. Compare the same capable agent in at least two primary conditions: with the fixed specification-review skill and ordinary engineering tools (including the ability to generate and execute its own analyses and call available solvers), and with the identical skill plus Underspec. Optionally include an ordinary agent without the skill to measure the methodology itself, and a replay condition with accepted decisions from a prior revision to measure the persistent-artifact advantage. Keep these contrasts separate: gains from the skill alone are not evidence for the engine. Give paired primary conditions the same source material, time and model budget. Ask both for concrete cases, consequences and at most three questions. Record total compute, human setup and reviewer effort. Do not compare against an intentionally weak prompt or deny the baseline tools it could normally use.
-4. Shuffle and anonymize the reports. Have two reviewers independently mark useful decisions, redundant questions, false alarms and missed context. Resolve disagreements with a maintainer. A valid new question can be useful even when it was absent from the historical discussion.
-5. Apply each accepted clarification. Check whether the intended outcome remains possible, the unwanted alternative disappears and neighboring cases still work. For accepted variation, check that the allowed alternatives remain possible.
-
-### Isolate the engine's contribution
-
-For a subset of tasks, freeze the same reviewed model, scope and observer for both conditions. Compare what an agent can establish through its own reasoning and tools with what the engine establishes. This separates the value of computational search from the quality of AI extraction. Record overlooked combinations, justified negative results, unresolved feasibility checks, completion limits and false claims. Also track whether accepted decisions can be replayed after a revision without a model call or custom analysis code.
-
-### What to measure
-
-| Measure | How to count it |
+| Measure | Definition |
 | --- | --- |
-| Historical decisions recovered | Snapshots where the known decision appears in the first three questions, out of 20 |
-| Useful questions | Distinct, actionable decisions divided by all questions surfaced |
-| Unnecessary interruptions | Controls where reviewers were asked to settle a question already answered or intentionally left open |
-| Evidence integrity | Findings that replay successfully divided by all findings presented as checked |
-| Coverage | Cases attempted, completed, unsupported or inconclusive, by cause, including independently justified negative results |
-| Engine contribution | Additional checked decisions or stronger justified coverage attributable to use of the engine on the same model |
-| Persistence | Accepted decisions that can be replayed and rechecked on revised models with no model calls or bespoke checker code |
-| Review cost | Reviewer minutes, elapsed time and model cost per accepted decision |
+| Decision recovery | Snapshots where the target decision appears within the **top-3 prioritized questions** (abstentions kept in denominator) |
+| Question precision | Distinct, actionable decisions divided by all surfaced questions |
+| Unnecessary interruptions | Negative controls where reviewers are asked to settle an explicit or intentionally permitted choice |
+| Evidence integrity | Findings passing standalone `underspec replay` divided by all findings presented as `checked` |
+| **Coverage Ledger** honesty | Clauses accurately classified across `modeled`, `competing_readings`, `abstracted`, `unmodeled_unsupported`, `non_normative`; false `full_spec_clean_eligible: true` counted separately |
+| Verdict & MUS reliability | Exact verdict class match (**Totality**, `inconsistent`, `divergence`, `reading_conflict`, `regression`) and minimal/deterministic MUS accuracy |
+| Persistence | `v1 -> v2` **Regression Witnesses** and **Baselines** rechecked offline with `0` LLM calls |
+| Cost & effort | Tokens, dollars, wall-clock time (reporting zero-LLM `A4-Underspec` latency separately), authoring bytes, and reviewer minutes |
 
-Report paired wins and losses. Keep abstentions in the denominator for historical recovery. Count an incorrect claim of completeness separately from a missed question. Reviewers should see the actual cases behind any aggregate.
+## 5. Statistical, fairness, contamination, and blinding safeguards
 
-### When to keep building
+- **Multi-trial paired inference:** `K = 3–5` trials in Stage 1 and `K = 3` in Stage 2 at production-default temperature; analyze paired differences of per-task means plus `pass^3` consistency (never single-run McNemar on `N = 20`).
+- **Budget parity & Pareto reporting:** Strictly equalized dollar/token/turn/wall-clock caps across `A1` and `A3`; report accuracy vs. cost jointly. Do not weaken `A1`'s prompt or withhold Z3/Python.
+- **Top-3 question cap:** Primary decision-recovery metric caps surfaced questions at 3 to prevent question spam; novel valid findings are tracked separately.
+- **Sourcing & contamination control:** Single-commit, git-scrubbed workspace per task; exclude dev examples (`resume.md`, pricing/voucher, tie-break, `benchmarks/corpus/`) from evaluation splits; `>= 50%` post-cutoff, private/internal, or freshly authored/entity-renamed **Specifications**; `v1 -> v2` pairs kept in the same split; acceptable alternate phrasings documented before running any arm.
+- **Transcript compliance:** Parse every trial transcript to confirm `A1` actually invoked Z3/Python and `A3` actually invoked `underspec check` + `replay`. Report both intention-to-treat and per-protocol rates.
+- **Blinded two-rater review (Stage 2):** Render all reports into a uniform, anonymized Markdown template scored independently by two reviewers (reporting Cohen's `κ`) before maintainer adjudication.
+- **Preregistration lock (`eval-prereg-v1`):** Commit exact `SKILL.md` version, CLI version/tag, primary frontier model ID/snapshot, task manifest, rubric, and thresholds under an annotated git tag `eval-prereg-v1` **before** opening held-out Stage 2 cases. Stages 1–2 run on **1 primary frontier coding-agent model** (escalating to `>= 2` model families in Stage 3).
 
-Set the pilot thresholds before opening the held-out cases. A proposed initial bar is at least three more historical decisions recovered than the strong baseline, no increase in unnecessary interruptions on controls, and successful replay of every engine claim labeled checked. Require an offline recheck of accepted decisions on revised models and evidence that at least some gains are attributable to the engine. Review cost per useful decision with the teams that supplied the cases.
+## 6. Differential correctness gate (before Stage 1)
 
-An alternative explicitly preregistered success criterion could be equal discovery quality with materially lower time, cost or human effort and stronger reproducible evidence. Do not change the criteria after seeing the results.
+Before running Stage 1, the engine itself must pass deterministic offline verification via the **test-only** small-domain exhaustive enumerator oracle (`pytest` + `hypothesis`) cross-checking the Z3 SMT-LIB 2 lowering across:
 
-Only after the Z3-based engine and extraction workflow demonstrate incremental value should we invest in Alloy, TLA+ backends (Apalache or TLC) or more ambitious temporal analysis. Evaluate self-composition, observation alignment and replay independently for those extensions.
+- `01`–`05`, `07`, `08` corpus-shaped single-operation contracts (with `06` multi-step lifecycle explicitly marked `unmodeled_unsupported` in coverage),
+- vacuous empty `D`, partial **Totality** holes vs. global `inconsistent`, 3-tier **Totality** agreement,
+- `set`/`seq` ordering & padding, `optional<T>` totality, Euclidean `div`/`mod`/`div_or`/`mod_or` boundary values,
+- `permitted_variations` classification (`fields`, `observer`, `expr`, `when`), `competing_readings` **Splitting Witnesses** (never silently pinned),
+- deterministic deletion-based MUS minimality,
+- fail-closed `replay` (digest mismatch, forged totals, nonexistent enum/event),
+- `recheck` weak-fix traps (e.g., checkpoint-7-only fix catching checkpoint-8, `02` archived cursor, `03` order-only fix) and `decisions.json` prose-drift invalidation (`line_shifted` vs. `text_changed` vs. `unindexed_file_change`).
 
-This is a directional pilot, not a proof of market demand. If Underspec cannot deliver material incremental value over the strong agent baseline, do not expand it as a standalone product. Keep useful prompts, fixtures and solver recipes as a skill or library instead. If translation errors dominate, improve the model review step before increasing search power.
+Only after Stage 1 and Stage 2 justify standalone value should we publish to public PyPI, run Stage 3, or evaluate post-MVP stateful/temporal backends (Alloy, Apalache, TLC, TLA+ self-composition) or MCP servers.

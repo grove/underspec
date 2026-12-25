@@ -1,33 +1,62 @@
 # Checking a specification for missing decisions
 
-[Underspec](../README.md) · Proposed analysis semantics
+[Underspec](../README.md) · Analysis semantics (reconciled with [ADR-0001](adr/0001-declarative-envelope-and-expression-layer.md)–[ADR-0004](adr/0004-translation-provenance-coverage-and-trust-gate.md))
 
 ## The computational capability
 
-Given a validated model, the engine must search over admissible scenarios and allowed behaviors, rather than checking only the examples an agent has proposed. For supported fragments, exhaustive enumeration or a sound constraint-solving backend can determine whether a pair of permitted but observably different behaviors exists. This is the capability the product must contribute to an agent's workflow.
+Given a validated **Formal Model**, the engine searches over admissible scenarios and allowed behaviors using **Z3** (`z3-solver`) via lowered **SMT-LIB 2** (with optional **cvc5** `UNSAT` cross-checking via an external binary), rather than checking only the examples an agent has proposed. An exhaustive enumerator is kept strictly as a small-domain differential test oracle to verify SMT-LIB 2 lowering, never as a production backend ([ADR-0002](adr/0002-computational-primitives-and-solver-stack.md)).
 
-Positive results require concrete replayable witnesses. Negative results require a completed exhaustive search or an appropriately justified solver result for the exact query and bounds. A finite witness proves existence within the supplied model. It does not prove the adequacy of the English-to-model translation, or guarantee global implementability. Every solver result is conditional on the soundness of the encoding and backend.
+Positive `SAT` results require concrete **Witnesses** independently replayed in O(1) against the canonical typed JSON AST outside the solver. Negative `UNSAT` results require a completed solver check for the exact query, profile, and bounds. `UNKNOWN`, timed-out, or truncated checks are **never** treated as `UNSAT` or "clean". A finite witness proves existence within the supplied **Formal Model**; it does not prove that the model faithfully captures every clause of the natural-language **Specification**.
 
-A human or an agent can suggest candidate witnesses, but neither can assign a checked verdict. The same versioned engine must be able to validate or reject the candidates. No model-provider call may be needed to check a frozen model.
+A human or an agent can suggest candidate witnesses, but neither can assign a checked verdict. The same versioned engine validates or rejects candidates offline with zero model-provider calls.
 
-## Four standard queries
+## Seven computational primitives
 
-The initial backend is Z3, a satisfiability modulo theories (SMT) solver. Underspec must compile its own specification-analysis queries into solver formulas. The same declarative model is also executable by the small reference enumerator and independent witness evaluator.
+Let `D(x)` describe the valid input domain (`domain_constraints`, `x -> bool`), `S(x, b)` describe allowed behaviors (`obligations ∧ assumptions ∧ active reading profile`, `(x, b) -> bool`), and `O(x, b)` describe a named **Observer**'s pure projection expression (`(x, b) -> T`, defaulting to full-output identity `b` when no observers are declared). The domains of `x` and `b` are explicit and finite; **Modeling Assumptions** and bounds are separated from normative **Obligations** and recorded in the **Coverage Ledger**. `D` must be independent of whether a valid behavior exists.
 
-Let D(x) describe a required input, S(x,b) describe an allowed behavior for that input, and O(x,b) describe the consumer's observable outcome. The domains of x and b are explicit, finite and fixed for the first release; assumptions and bounds are part of the recorded scope. D must be independent of the existence of a valid behavior.
+| # | Primitive | Mathematical query / check | Meaning |
+| --- | --- | --- | --- |
+| 1 | Vacuity / sanity | `∃x: D(x)` and non-constant `O(x, b)` across permitted behaviors | Rejects vacuous empty domains (`inconsistent` / scope failure) and warns on trivial observers. |
+| 2 | Consistency | `∃x, b: D(x) ∧ S(x, b)` + deterministic deletion-based MUS | At least one admitted input has a permitted behavior. On `UNSAT`, computes a deterministic minimal UNSAT core (MUS) mapped to `source_clauses` and `assumptions`. |
+| 3 | **Totality** | `∃x: D(x) ∧ ∀b: ¬S(x, b)` (3-tier) | Every required input admits at least one behavior. Strictly separate from consistency and divergence. Returns counterexample hole + blame core on `SAT`, strict 3-valued verdict (`SAT` / `UNSAT` / `UNKNOWN`). |
+| 4 | **Divergence** | `∃x, a, b: D(x) ∧ S(x, a) ∧ S(x, b) ∧ O(x, a) ≠ O(x, b)` | One shared input permits two behaviors distinguishable by **Observer** `O`. Classifies each witness deterministically as `permitted` (covered by a **Permitted Variation**) vs. `unpermitted`. |
+| 5 | **Competing Reading** comparison | Per-reading profile solving + pairwise `S_i ≠ S_j` | Evaluates each open reading profile (default cap `max_profiles = 16`, never silently pinned) and produces **Splitting Witnesses** distinguishing incomparable, disjoint (`reading_conflict`), or nested (`L(φ_strong) ⊊ L(φ_weak)`) readings. |
+| 6 | Revision / narrowing (`recheck`) | Compare baseline `S_old` vs. revised `S_new` over common domain & explicit pins | Checks closed divergences, introduced behaviors (`S_new ∧ ¬S_old`), preserved **Totality**, and regression witnesses. |
+| 7 | Concrete **Witness** replay (`replay`) | O(1) pure-AST evaluation outside Z3 | Independently verifies `input`, `behavior`, `behavior_alt`, `observer_values`, `accepted_by` / `rejected_by`, and `expected_verdict` against `model_ast_digest`. |
 
-| Analysis | Mathematical query or obligation | Meaning |
-| --- | --- | --- |
-| Consistency | exists x,b: D(x) and S(x,b) | At least one admitted input has a permitted behavior. An empty declared input domain is a scope failure, not a useful consistency result. |
-| Completeness (totality) | for all x: D(x) implies exists b: S(x,b) | No required input lacks a permitted behavior. This is additional to consistency. |
-| Underspecification | exists x,a,b: D(x) and S(x,a) and S(x,b) and O(x,a) != O(x,b) | One shared scenario has two valid, observably different outcomes. |
-| Clarification verification | Compare S_old and S_new over the same admitted input/behavior domain | Preserve required-input feasibility and approved behavior; exclude the rejected choice and detect unintended changes. |
+> **Terminology note:** This project uses **Totality** for input coverage (`∀x ∈ D: ∃b: S(x, b)`). Avoid "completeness", which refers to natural-language **Specification** prose thoroughness (see [GLOSSARY.md](../GLOSSARY.md)).
 
-Use the nominated observation equivalence relation in place of inequality when appropriate. Completeness here refers to totality of the formal model over the declared inputs. It does not mean every relevant requirement in the prose has been captured.
+### Three-tier Totality solving
 
-The consistency and pair queries are existential satisfiability problems. Checking completeness involves universal and existential quantification (equivalently, searching for an admitted input with no allowed behavior). Do not treat a single SAT result as proof of completeness. Initially enumerate every admitted input in the finite scope and ask Z3 whether a behavior exists for each. A completed UNSAT query for an admitted input identifies a coverage hole, or an inconsistency for that input. If some checks time out, totality remains inconclusive unless a specific missing behavior has already been established. More scalable elimination or quantified techniques may be evaluated when justified by the supported fragment.
+**Totality** (`∃x: D(x) ∧ ∀b: ¬S(x, b)`) runs in three tiers under a hard query timeout (`--timeout-ms 10000` default):
 
-For clarification, normalizing old and new models to the same domains and observation semantics enables concrete cross-version queries. A narrowing edit should admit no behavior previously forbidden (there must be no admitted input and behavior permitted by S_new and forbidden by S_old), and should rule out the rejected decision class. Recheck totality of the original required domain; separately verify accepted examples and any approved general obligations. A change of input scope, observation semantics or intended freedoms requires an explicit new decision.
+1. **Tier 1 (direct per-input check):** For small `|D|`, query `∃b: S(x_i, b)` per concrete input `x_i ∈ D`.
+2. **Tier 2 (grounded `∀b` expansion):** For small `|B|`, expand the universal behavior quantifier directly into a finite conjunction.
+3. **Tier 3 (bounded SMT quantifier solving):** Run Z3 quantifier solving (e.g., MBQI) under the hard timeout.
+
+Every tier reports strict 3-valued verdicts (`SAT`, `UNSAT`, `UNKNOWN` with reason/bounds). A single `SAT` result for consistency **never** establishes **Totality**, and `UNKNOWN` is **never** collapsed into `UNSAT` or exit `0`.
+
+### Honest bounds, MUS, and witness minimization
+
+- **Deterministic MUS:** Raw Z3 `unsat_core()` is non-minimal and non-deterministic (demonstrated in [#8](https://github.com/grove/underspec/issues/8)). When a query is `UNSAT`, Underspec runs a deterministic deletion-based minimal UNSAT core (MUS) pass so clause blame is reproducible and minimal.
+- **Best-effort witness minimization:** Minimization runs under a `2000 ms` cap (preferring shorter sequences, fewer entities, smaller values, with stable tie-breaking), falling back to the raw replayable **Witness** on timeout. Every reduction is replayed.
+- **Honest divergence counts:** `total_count` is marked `count_is_exact: true` only when fully enumerated within `max_witnesses_per_group` (default `50`) or a completely covered small `|D|`; otherwise `count_is_exact: false` indicates a lower bound (`>= K`).
+
+### Observation Equivalence, Permitted Variation, and Consumer Assumptions
+
+Per [ADR-0003](adr/0003-observers-permitted-variation-and-consumer-assumptions.md):
+
+- **Default identity Observer:** When `observers` is omitted or empty, the engine auto-generates `default_identity` (`obs(x, b) = b`). Named **Observers** narrow what specific consumers can distinguish.
+- **Observation Equivalence:** Always defined as `obs(x, b1) == obs(x, b2)` under pure projection expressions, guaranteeing reflexivity, symmetry, and transitivity by construction. Arbitrary binary tolerance predicates are deferred post-MVP.
+- **Permitted Variation:** Explicit, owner-approved implementation freedom declared with clause provenance and a typed `scope` (`fields`, `observer`, or `expr`/`invariant_expr`, with optional `when` over `x` only). Matching divergences are classified as `permitted: true` and still reported—never silently dropped.
+- **Consumer Assumptions:** Optional named caller guarantees (`(x, b) -> bool`) checked via entailment (`D(x) ∧ S(x, b) ∧ ¬assumption(x, b)`). A `SAT` result yields a replayable `consumer_assumption_violated` **Witness**.
+
+### Clarification and revision queries (`recheck`)
+
+Normalizing baseline (`S_old`) and revised (`S_new`) **Formal Models** to the same domain and explicit reading pins (`--baseline-reading` / `--reading`, refusing unpinned open-vs-resolved comparisons with `exit 2`) enables cross-version verification:
+
+- A narrowing edit must admit no behavior previously forbidden (`D(x) ∧ S_new(x, b) ∧ ¬S_old(x, b)` is `UNSAT`), close the targeted finding, preserve **Totality** across `D`, and keep curated **Regression Witnesses** passing.
+- A change of input scope, observation semantics, or intended freedoms requires an explicit owner decision.
 
 ## Two claims with different evidence
 
@@ -65,13 +94,11 @@ different(observe(x, a), observe(x, b))
 
 The [worked example](../examples/resume.md) uses the same log and checkpoint on both sides. Each behavior meets the same three clauses. A subscriber that sums every delivery distinguishes the pair, while a subscriber that ignores duplicates does not.
 
-The first implementation can enumerate a small, finite domain. For each required input, collect the valid outputs and group them by observation. Two or more groups provide a witness. After an exhaustive search, one group means any modeled differences are immaterial to this observer. Zero groups need investigation.
+In the MVP, **Z3** encodes both behavior copies as variables subject to the same rules and searches directly for a satisfying assignment to the disagreement query. It does not require the agent to identify the problematic rule combination in advance. A `SAT` result yields a concrete pair replayed outside Z3 via the canonical typed JSON AST. An `UNSAT` result establishes absence of that disagreement only under the encoded constraints and bounds. An `UNKNOWN` result establishes neither and produces exit `20` (`incomplete`). Check **Totality** separately: a model that admits no behaviors also admits no disagreeing pair.
 
-The Z3 backend will represent both behaviors as variables subject to the same rules and search directly for a satisfying assignment to the disagreement query. It must not require the agent to identify the problematic rule combination in advance. A satisfiable result yields a concrete pair to replay. An unsatisfiable result establishes absence of that disagreement only under the encoded constraints. An unknown result establishes neither. Check feasibility for required inputs separately: a model that admits no behaviors also admits no disagreeing pair. Where complete feasibility analysis is not supported, the overall coverage must remain incomplete, even if the disagreement query is unsatisfiable.
+For a fixed model, engine version, solver seed (`0`), single-threaded execution (`threads=1`), and completed search, result classes, MUS cores, and coverage are reproducible without AI. Witness selection can vary across solver versions, so every accepted `SAT` witness must replay independently. When resource limits interrupt a run, record `incomplete_reasons` rather than claiming a clean verdict.
 
-For a fixed model, engine version and completed search, result classes and coverage must be reproducible without AI. Witness selection can vary across backends, so each accepted witness must replay independently. When resource limits interrupt a run, record what completed rather than claiming a deterministic clean verdict.
-
-To reduce noise, first prefer short histories, then fewer entities and smaller values, with a stable tie-break. Replay every reduction. Claim a smallest witness only if the search checked every smaller candidate under the stated ordering. Keep a larger witness if it explains a real caller's behavior more clearly.
+To reduce noise, witness minimization (2000 ms cap) prefers shorter sequences, fewer entities, and smaller values with a stable tie-break, falling back to the raw witness on timeout. Replay every reduction. Keep a larger witness if it explains a real caller's behavior more clearly.
 
 ## Example: from constraints to a solver query
 
@@ -107,22 +134,23 @@ For temporal models, the pair query compares two legal traces with the same init
 
 ## Reporting results
 
-Record results per scenario and observation. A report can contain a checked example, a missing behavior elsewhere and incomplete coverage at the same time.
+Record results per reading profile, finding group, and **Observer**. A report can contain a checked finding, a **Totality** hole elsewhere, permitted variations, and incomplete coverage at the same time. Canonical CLI exit codes and `underspec.result/v1` fields are defined in [architecture.md](architecture.md#cli-exit-codes-and-stdout-summary-json).
 
-| Result | Evidence required |
-| --- | --- |
-| `consistent` | Some admitted input and permitted behavior replay successfully; does not establish totality |
-| `total` | Feasibility established for every required input within scope |
-| `divergence` | Two valid, replayed behaviors in one model yield different observations |
-| `no_behavior` | A required input is admissible and a completed exhaustive search or sound unsatisfiability check finds no valid behavior in bounds |
-| `no_divergence` | At least one valid behavior exists and a complete bounded search or sound solver check excludes differing observations |
-| `inconclusive` | The relevant check could not finish or its prerequisites failed |
+| Finding `kind` / status | Exit | Evidence required |
+| --- | ---: | --- |
+| `status: "clean"` (`clean_scope: "full_spec" \| "model_only"`) | `0` | Consistency `SAT`, **Totality** `UNSAT`, and no unpermitted `divergence`, `reading_conflict`, `consumer_assumption_violated`, or `regression` within the checked profile/bounds. `full_spec_clean_eligible: true` requires `competing_readings == 0`, `abstracted == 0`, `unmodeled_unsupported == 0`, and no substantive prose drift. |
+| `divergence` | `10` | Two valid, O(1)-replayed behaviors in one **Formal Model** yield different values under an **Observer** (`permitted: true` if covered by a **Permitted Variation**, else `false`). |
+| `totality_hole` | `10` | An admitted input `x ∈ D` with no permitted behavior under the model (`SAT` to negated **Totality** query), plus deterministic MUS blame core. |
+| `inconsistent` | `10` | Empty `D(x)` or zero permitted behaviors across all `x ∈ D`, with deterministic MUS blame core mapped to `clauses[]` and `assumptions`. |
+| `reading_conflict` | `10` | Two **Competing Readings** disagree via a replayed **Splitting Witness** (disjoint, incomparable, or strictly nested readings — never silently merged via `∧`/`∨` or pinned to the first reading). |
+| `consumer_assumption_violated` | `10` | Replayed **Witness** satisfying `D(x) ∧ S(x, b) ∧ ¬assumption(x, b)`. |
+| `regression` | `10` | `recheck` found a newly introduced behavior (`S_new ∧ ¬S_old`), reopened divergence, lost **Totality**, or failed **Regression Witness**. |
+| `status: "incomplete"` | `20` | Solver `UNKNOWN`, timeout, `profile_cap_exceeded`, `bounds_truncated`, or `source_prose_drifted` (`incomplete_reasons: [...]`). Never collapsed into `0`. |
+| `status: "input_error"` | `2` | Schema/parse/type error, orphan or unaccounted clause, invalid/mismatched reading pin, digest mismatch on `replay`, or missing requested `cvc5` binary. |
 
-For competing readings, run each model separately. Use `reading_conflict` when the two sets of possible observations for the same input are nonempty and disjoint. Attach both translations. Proving disjointness requires exhausting those sets or an equivalent proof. Two sampled answers alone cannot establish it. When the sets overlap, report any verified difference in what each reading permits without implying that they must disagree.
+For **Competing Readings**, never collapse competing clauses into `φ₁ ∧ φ₂` or `φ₁ ∨ φ₂` in `obligations`. Evaluate each profile separately (up to `max_profiles = 16`; exceeding returns exit `20` with `profile_cap_exceeded`) and emit **Splitting Witnesses** showing an `(x, b)` accepted by one reading and rejected by another. Note that a **Reading** conflict (`reading_conflict`) is distinct from single-model **Divergence**.
 
-An empty input domain, unsupported relevant clause, undefined observation, failed replay or exhausted budget cannot produce a clean result. A partial search can report a replayed witness with an explicit coverage warning. Lack of a behavior within a short trace bound might simply mean the trace needs to be longer. Avoid claiming contradictory requirements without isolating the conflicting rules and checking the assumptions.
-
-Every report lists the analyzed revision and model digest, excluded clauses, scope, bounds, query identity, backend and encoding versions, solver status and completion status. A verified UNSAT result pertains to the encoded query and is conditional on the encoding and solver. Rerun the query or check a supported proof artifact to reproduce it; a replayed SAT witness cannot certify UNSAT. An observation that never varies, even under a known meaningful change, warrants a review of the observer itself.
+An empty input domain, unsupported relevant clause, undefined observation, failed replay, substantive prose drift, or exhausted budget cannot produce `full_spec_clean_eligible: true`. Every `bundle.json` records `model_ast_digest`, `source_clauses_digest`, **Coverage Ledger**, scope/bounds, `tool_version`, `z3_version`, optional `cvc5_version`, and effective `solver_params`. A verified `UNSAT` result pertains strictly to the encoded query and is conditional on the encoding and solver (optionally cross-checked with `--cross-check cvc5`). A replayed `SAT` **Witness** cannot certify `UNSAT`. An **Observer** that never varies across permitted behaviors warrants review via primitive 1.
 
 ## Checking a clarification
 
@@ -137,6 +165,6 @@ An intentional domain or behavior expansion deserves its own review. If both res
 
 For checkpoint 7, forbidding the literal ID 7 on that request passes the first example. Checkpoint 8 still admits both an empty response and a repeat of 8. The general strict boundary rule closes both cases. An edit that forbids reconnect altogether also eliminates the disagreement, but fails the first check.
 
-## Limits of the first model
+## Limits of the MVP model
 
-A single finite response is enough for boundary rules, ordering, tie-breaking and some policy choices. Claims about eventual delivery, arbitrary concurrency or unbounded histories need other methods. Report those obligations as uncovered. The Z3 encoding and enumerator must preserve the same interpretation of inputs, observations and bounds and produce examples the replay checker can validate. A future TLA+ backend must explicitly extend those semantics to traces and report its own separate coverage.
+Bounded, deterministic, single-operation contracts (API/event boundaries, combinatorial business rules, ABAC/policy composition) are sufficient for boundary rules, ordering, tie-breaking, and policy precedence. Multi-step stateful lifecycles, eventual delivery, arbitrary concurrency, floats, recursion, and unbounded histories are deferred post-MVP and must be declared `unmodeled_unsupported` in the **Coverage Ledger**. The small-domain differential enumerator test oracle and the Z3 SMT-LIB 2 backend must agree on identical semantics and produce **Witnesses** validated by the O(1) AST replay checker. A future TLA+ backend must explicitly extend those semantics to traces and report its own separate coverage.

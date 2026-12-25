@@ -22,7 +22,7 @@ Underspec combines AI-assisted interpretation of specifications with determinist
 
 The aim is to make specification verification a routine part of agentic software development, alongside testing and static analysis. A good specification settles the decisions that matter while leaving room for legitimate implementation choices.
 
-The first product is a **local specification-review tool for coding agents**, used before implementation begins. An agent skill teaches the review methodology and can work without Underspec; the engine adds systematic, bounded analysis, replay and revision checks. Neither the skill nor the engine gets to settle the author's intent.
+The first product is a **local CLI + compact Agent Skill (`SKILL.md`)** backed by a thin Python library (no MCP server in the MVP), used before implementation begins. The skill teaches the review methodology and can work without Underspec; the engine adds systematic Z3-based verification, O(1) concrete witness replay, provenance/coverage tracking, and zero-LLM revision checks. Neither the skill nor the engine gets to settle the author's intent.
 
 ## Why not just use a coding agent?
 
@@ -60,20 +60,23 @@ exists input, behaviorA, behaviorB:
 
 A solver can discover the input and both behaviors automatically. A checked witness demonstrates that the formalized rules allow a consequential difference. A completed negative result excludes that difference within the stated model and scope. Feasibility must be checked separately.
 
-The initial engine will use **[Z3](https://github.com/Z3Prover/z3)** for symbolic constraint solving and a small exhaustive enumerator as a reference implementation. Underspec will compile a shared declarative model into mathematical queries for:
+The initial engine uses **[Z3](https://github.com/Z3Prover/z3)** (`z3-solver`) over lowered **SMT-LIB 2** (with optional **cvc5** `UNSAT` cross-checking via an external binary) and an **O(1) pure-AST concrete witness evaluator** decoupled from any enumerator. An exhaustive enumerator is kept strictly as a small-domain differential test oracle. Underspec compiles a thin JSON declarative envelope (`underspec.model/v1`) with strictly parsed pure expressions into a canonical typed JSON AST (for hashing and replay) and SMT-LIB 2 (for solving) across seven primitives:
 
-- **Consistency:** do the modeled rules permit any behavior?
-- **Completeness:** does every required scenario permit at least one behavior?
-- **Underspecification:** can the same scenario produce different relevant outcomes?
-- **Clarification verification:** do revised rules resolve the selected decision while preserving required inputs and intended behavior?
+- **Vacuity / sanity checks:** non-empty declared domain `D` and non-constant observer `O`.
+- **Consistency:** do the modeled rules permit any behavior? Includes deterministic deletion-based minimal UNSAT cores (MUS) mapped to source clauses and assumptions.
+- **Totality:** does every input in `D` admit at least one behavior? Runs in 3 tiers with strict 3-valued verdicts (`SAT`, `UNSAT`, `UNKNOWN`).
+- **Divergence:** can the same input produce two behaviors that a named **Observer** distinguishes (separating **Permitted Variation** from unpermitted **Divergence**)?
+- **Competing-reading comparison:** surface interpretive forks explicitly via **Splitting Witnesses** without silently pinning a reading.
+- **Revision / narrowing (`recheck`):** verify revised rules close targeted divergences, preserve **Totality**, and introduce no regressions over the baseline.
+- **Concrete witness replay (`replay`):** independently verify standalone **Witness** records in O(1) outside Z3 against the canonical typed JSON AST.
 
-The plan is to reuse established mathematics and solver implementations. Underspec itself must build the ambiguity-preserving specification compiler, the model format and its semantics, the generic query generator, the observation and consequence model, independent witness replay, and the clarification and evidence workflow.
+Underspec itself builds the ambiguity-preserving translation workflow, declarative envelope and expression layer, query generator, observation and **Permitted Variation** model, independent witness replay, **Model Trust Gate**, and `.underspec/<model_id>/` decision-persistence lifecycle.
 
-This is related to [Specular](https://github.com/specular-org/Specular), which applies model checking to discover violations of invariants in system code. Underspec applies mathematical analysis to the specification itself. Stateful analysis using TLA+ model checkers such as Apalache or TLC, and relational modeling with Alloy, are future directions, subject to demonstrated value.
+This is related to [Specular](https://github.com/specular-org/Specular), which applies model checking to discover violations of invariants in system code. Underspec applies mathematical analysis to the specification itself. Stateful/temporal analysis (Apalache, TLC, TLA+ self-composition) and multi-solver orchestration are deferred post-MVP, subject to demonstrated single-operation value.
 
-See the [engine architecture](docs/architecture.md) and [formal analysis semantics](docs/analysis.md) for details.
+See the [MVP architecture & concrete specification](docs/architecture.md), [formal analysis semantics](docs/analysis.md), [glossary](GLOSSARY.md), and [architecture decision records](docs/adr/).
 
-**Status** · Design stage. There is no installable CLI yet. You can [run the worked example](examples/resume.md) with Python's standard library.
+**Status** · MVP specification complete; implementation tickets ready (no installable CLI yet). You can [run the worked example](examples/resume.md) with Python's standard library or run the [adversarial corpus oracle](benchmarks/corpus/README.md) with `python3 benchmarks/corpus/verify_corpus.py`.
 
 ## Would you send event 7 again?
 
@@ -120,9 +123,12 @@ The checker must independently validate any proposed disagreement and recheck ap
 | [Worked example](examples/resume.md) | Run the check, try a weak fix and see why it fails |
 | [Product design](docs/product.md) | Who gets asked, which decisions matter and what gets committed |
 | [Analysis](docs/analysis.md) | How to check a disagreement and verify a clarification |
-| [Architecture](docs/architecture.md) | Agent and checker responsibilities, proposed CLI and replay format |
-| [Implementation roadmap](docs/implementation.md) | Ordered work packages, first runnable slice and acceptance gates |
-| [Build and evaluation plan](docs/evaluation.md) | Computational validation and a comparison with a coding agent alone |
+| [Architecture & MVP spec](docs/architecture.md) | Canonical `underspec.model/v1` schema, expression grammar, CLI/bundle contract, persistence lifecycle, and runtime stack |
+| [Implementation roadmap](docs/implementation.md) | Build-ready MVP implementation tickets and dependency order |
+| [Build and evaluation plan](docs/evaluation.md) | Preregistered 3-stage falsification protocol (`eval-prereg-v1`) and A0–A4 ablation ladder |
+| [Glossary](GLOSSARY.md) | Canonical project vocabulary |
+| [ADRs](docs/adr/) | Settled architecture decisions (`ADR-0001`–`ADR-0008`) |
+| [Adversarial benchmark corpus](benchmarks/corpus/README.md) | 8-case spoiler-separated decision testbed and offline Python oracle |
 
 ## Contributing
 
