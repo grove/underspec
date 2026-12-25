@@ -258,8 +258,18 @@ def validate_manifest(raw: dict[str, Any]) -> Stage2Manifest:
                         errors.append(
                             f"tasks[{idx}] contaminates Stage 2 with dev fixture {blocked!r}"
                         )
-            target_decs = tuple(str(x) for x in entry.get("target_decisions", []))
-            alt_phrases = tuple(str(x) for x in entry.get("acceptable_alternate_phrasings", []))
+            target_decs = _string_items(
+                entry.get("target_decisions", []),
+                field="target_decisions",
+                errors=errors,
+                idx=idx,
+            )
+            alt_phrases = _string_items(
+                entry.get("acceptable_alternate_phrasings", []),
+                field="acceptable_alternate_phrasings",
+                errors=errors,
+                idx=idx,
+            )
             if kind == "underspecified" and not target_decs:
                 errors.append(f"tasks[{idx}] underspecified task requires target_decisions")
 

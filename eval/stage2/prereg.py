@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ _REQUIRED_ARTIFACTS = frozenset(
         "eval/stage2/prereg.py",
         "eval/stage2/workspace.py",
         "eval/stage2/README.md",
+        "eval/stage2/manifest.json",
         "docs/adr/0006-preregistered-falsification-protocol.md",
         "docs/evaluation.md",
         "pyproject.toml",
@@ -63,6 +65,10 @@ _LOCKED_RUNTIME = {
     "z3_version": "5.5.0",
     "runtime_profile": "production-default",
 }
+_HELDOUT_HASH_KEYS = frozenset(
+    {"manifest_sha256", "inventory_sha256", "quality_review_sha256", "entry_count"}
+)
+_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 class PreregistrationError(ValueError):
@@ -75,6 +81,7 @@ class PreregistrationLock:
     artifact_hashes: dict[str, str]
     schema_versions: dict[str, str]
     thresholds: dict[str, int | float]
+    heldout: dict[str, str | int]
 
 
 def validate_preregistration(raw: dict[str, Any], root: Path) -> PreregistrationLock:
@@ -120,11 +127,22 @@ def validate_preregistration(raw: dict[str, Any], root: Path) -> Preregistration
     thresholds = raw.get("thresholds")
     if thresholds != _LOCKED_THRESHOLDS:
         raise PreregistrationError(f"thresholds must exactly match {_LOCKED_THRESHOLDS!r}")
+    heldout = raw.get("heldout")
+    if not isinstance(heldout, dict) or set(heldout) != _HELDOUT_HASH_KEYS:
+        raise PreregistrationError(f"heldout must contain exactly {sorted(_HELDOUT_HASH_KEYS)}")
+    for key in ("manifest_sha256", "inventory_sha256", "quality_review_sha256"):
+        value = heldout.get(key)
+        if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):
+            raise PreregistrationError(f"heldout.{key} must be a lowercase SHA256")
+    entry_count = heldout.get("entry_count")
+    if not isinstance(entry_count, int) or entry_count <= 0:
+        raise PreregistrationError("heldout.entry_count must be a positive integer")
     return PreregistrationLock(
         manifest=manifest,
         artifact_hashes=checked,
         schema_versions=dict(schemas),
         thresholds=dict(thresholds),
+        heldout=dict(heldout),
     )
 
 
@@ -148,11 +166,68 @@ def locked_runtime() -> dict[str, str]:
     return dict(_LOCKED_RUNTIME)
 
 
-def load_lock_file(path: Path, root: Path) -> PreregistrationLock:
+def verify_heldout_pack(lock: PreregistrationLock, pack_root: Path) -> None:
+    """Hash-check private held-out files without returning Spec or rubric contents."""
+    manifest_path = pack_root / "manifest.json"
+    inventory_path = pack_root / "inventory.json"
+    review_path = pack_root / "quality-review.json"
+    actual_manifests = (
+        hashlib.sha256(manifest_path.read_bytes()).hexdigest() if manifest_path.is_file() else None
+    )
+    actual_inventory = (
+        hashlib.sha256(inventory_path.read_bytes()).hexdigest()
+        if inventory_path.is_file()
+        else None
+    )
+    actual_review = (
+        hashlib.sha256(review_path.read_bytes()).hexdigest() if review_path.is_file() else None
+    )
+    expected = lock.heldout
+    if actual_manifests != expected["manifest_sha256"]:
+        raise PreregistrationError("held-out manifest hash changed")
+    if actual_inventory != expected["inventory_sha256"]:
+        raise PreregistrationError("held-out inventory hash changed")
+    if actual_review != expected["quality_review_sha256"]:
+        raise PreregistrationError("held-out quality review hash changed")
+    inventory = json.loads(inventory_path.read_text(encoding="utf-8"))
+    files = inventory.get("files") if isinstance(inventory, dict) else None
+    if not isinstance(files, list) or len(files) != expected["entry_count"]:
+        raise PreregistrationError("held-out inventory entry count changed")
+    for item in files:
+        if not isinstance(item, dict):
+            raise PreregistrationError("held-out inventory entry is malformed")
+        relative = item.get("path")
+        expected_hash = item.get("sha256")
+        if (
+            not isinstance(relative, str)
+            or not isinstance(expected_hash, str)
+            or not _SHA256_RE.fullmatch(expected_hash)
+        ):
+            raise PreregistrationError("held-out inventory entry is malformed")
+        path = pack_root / relative
+        if not path.is_file() or path.is_symlink():
+            raise PreregistrationError(f"held-out artifact missing: {relative}")
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if actual != expected_hash:
+            raise PreregistrationError(f"held-out artifact hash changed: {relative}")
+    manifest_raw = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest_raw, dict) or validate_manifest(manifest_raw) != lock.manifest:
+        raise PreregistrationError("held-out manifest no longer matches locked manifest")
+
+
+def load_lock_file(
+    path: Path,
+    root: Path,
+    *,
+    pack_root: Path | None = None,
+) -> PreregistrationLock:
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise PreregistrationError(f"cannot read preregistration lock: {exc}") from exc
     if not isinstance(raw, dict):
         raise PreregistrationError("preregistration lock must be a JSON object")
-    return validate_preregistration(raw, root)
+    lock = validate_preregistration(raw, root)
+    if pack_root is not None:
+        verify_heldout_pack(lock, pack_root)
+    return lock

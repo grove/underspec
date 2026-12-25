@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import subprocess
 from dataclasses import replace
@@ -20,6 +21,7 @@ from eval.stage2.prereg import (
     locked_thresholds,
     schema_versions,
     validate_preregistration,
+    verify_heldout_pack,
 )
 from eval.stage2.runner import (
     build_copilot_command,
@@ -159,6 +161,10 @@ def test_manifest_rejects_missing_operation_authority_and_control_coverage() -> 
     invalid_operation["tasks"][0]["expected_operations"] = ["prove"]
     with pytest.raises(ManifestError, match="expected_operations"):
         validate_manifest(invalid_operation)
+    invalid_targets = _valid_manifest_raw()
+    invalid_targets["tasks"][0]["target_decisions"] = [{"decision": "structured"}]
+    with pytest.raises(ManifestError, match="target_decisions"):
+        validate_manifest(invalid_targets)
 
     missing_budget = _valid_manifest_raw()
     del missing_budget["budgets"]["A1"]["max_tokens"]
@@ -438,6 +444,12 @@ def test_preregistration_lock_rejects_surface_and_threshold_drift() -> None:
         "artifact_hashes": artifact_hashes(repo),
         "schema_versions": schema_versions(),
         "thresholds": locked_thresholds(),
+        "heldout": {
+            "manifest_sha256": "1" * 64,
+            "inventory_sha256": "2" * 64,
+            "quality_review_sha256": "3" * 64,
+            "entry_count": 42,
+        },
     }
     lock = validate_preregistration(raw, repo)
     assert lock.manifest.trials_per_task == 3
@@ -463,6 +475,49 @@ def test_preregistration_lock_rejects_surface_and_threshold_drift() -> None:
     del missing_hash["artifact_hashes"]["src/underspec/compare.py"]
     with pytest.raises(PreregistrationError, match="artifact_hashes mismatch"):
         validate_preregistration(missing_hash, repo)
+
+
+def test_preregistration_verifies_private_heldout_pack_by_hash(tmp_path: Path) -> None:
+    repo = Path(__file__).resolve().parents[1]
+    pack = tmp_path / "private-pack"
+    manifest_raw = _valid_manifest_raw()
+    manifest_path = pack / "manifest.json"
+    manifest_path.parent.mkdir(parents=True)
+    manifest_bytes = (json.dumps(manifest_raw, sort_keys=True) + "\n").encode()
+    manifest_path.write_bytes(manifest_bytes)
+    task_path = pack / "specs" / "task.md"
+    task_path.parent.mkdir(parents=True)
+    task_path.write_text("# private task\n", encoding="utf-8")
+    inventory = {
+        "files": [
+            {
+                "path": "specs/task.md",
+                "sha256": hashlib.sha256(task_path.read_bytes()).hexdigest(),
+            }
+        ]
+    }
+    inventory_path = pack / "inventory.json"
+    inventory_path.write_text(json.dumps(inventory), encoding="utf-8")
+    review_path = pack / "quality-review.json"
+    review_path.write_text('{"pass":true,"risks":[]}\n', encoding="utf-8")
+    raw = {
+        "manifest": manifest_raw,
+        "artifact_hashes": artifact_hashes(repo),
+        "schema_versions": schema_versions(),
+        "thresholds": locked_thresholds(),
+        "heldout": {
+            "manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+            "inventory_sha256": hashlib.sha256(inventory_path.read_bytes()).hexdigest(),
+            "quality_review_sha256": hashlib.sha256(review_path.read_bytes()).hexdigest(),
+            "entry_count": 1,
+        },
+    }
+    lock = validate_preregistration(raw, repo)
+    verify_heldout_pack(lock, pack)
+
+    task_path.write_text("# changed task\n", encoding="utf-8")
+    with pytest.raises(PreregistrationError, match="held-out artifact hash changed"):
+        verify_heldout_pack(lock, pack)
 
 
 def test_stage2_runner_isolates_grader_material_and_pins_participant_runtime(

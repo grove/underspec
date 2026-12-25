@@ -1,0 +1,432 @@
+{
+  "artifact_hashes": {
+    "docs/adr/0006-preregistered-falsification-protocol.md": "sha256:75e6161f53051631ea4e3407218464c949cbc399be76ac4007ff22cdd2a8e806",
+    "docs/evaluation.md": "sha256:d2279373881480542c2a298e583fbb261d287ef12a88fe073cefa216e868fffd",
+    "eval/stage2/README.md": "sha256:45cf5cee6300c395097cdf2fa15673bc22115556fbe2ea8661056382e5178de9",
+    "eval/stage2/blind.py": "sha256:58a4064b05fca61510f1396e10f42d28946ed71ac6811c58f335c133369a7175",
+    "eval/stage2/compliance.py": "sha256:b07cde02c0085e7c3d62672163f01deb8607bca5ca921712f8d7bda9be22b7fe",
+    "eval/stage2/manifest.json": "sha256:87fa52e83b63425ac2e130664291eb7d5a4ebe3f4f23642638cdf1de16645463",
+    "eval/stage2/manifest.py": "sha256:f42e12c989ec6b9c854ad73e463b3a3361f227435cecbbe3606412cdc6cef642",
+    "eval/stage2/prereg.py": "sha256:0cf0f30bb3db033bc7357a8ea9b886ba9f495010ec945964ac21fef4b201b29b",
+    "eval/stage2/runner.py": "sha256:7c3be758d392971870fc19b615789171465fad379f312270085bec156b8b1a1f",
+    "eval/stage2/stats.py": "sha256:47d33ce0be802f53f412ea9b3ac57498c1b4c93b6d1b3020f5add2bc9e236bac",
+    "eval/stage2/workspace.py": "sha256:61133ebfdbc61824d78d232ba6132232622d097987a265d68d3bc0e819bb7140",
+    "pyproject.toml": "sha256:75c1835a20ae4679d0544d5118388306719df1df4f9984af95ea9f674b182790",
+    "skills/underspec/SKILL.md": "sha256:65db1b766ff29ef6c00c81dae43fd12f538c5bf214cd0fbd5f08d060f22eab33",
+    "src/underspec/adapter.py": "sha256:0d0087ede350a9b8f7b8910c1d263e2666b25cd13e4ded0dbc387f9cb108a1b1",
+    "src/underspec/cli.py": "sha256:0937d9cdc8ff3aaa066db8afb0b8ed9d2bb87bfde15f5c5816799ac4d85ed3b4",
+    "src/underspec/compare.py": "sha256:a156af115a3a02152d172bc9fca3a76c423317e84bb258aa7852d7a9d7d6032f",
+    "src/underspec/evaluate.py": "sha256:d599bb179d1d6c7d66a7cafd351b9ded38558d62958ee9e356cc52219fdb065e",
+    "src/underspec/fixture.py": "sha256:bad84f3c127df4d23a57d3d8c3aff88ae7ec6522a5b1d60f54f81c862fa41bec",
+    "src/underspec/index.py": "sha256:660f055b3f95785a6ce0a423fa361db5e9452ef4e95fd54cdab755eac5cb49a7",
+    "src/underspec/inspection.py": "sha256:4d20cb4afa326eed8b3f269982c76a958983970ab983fdedfb38e47dd981aee5",
+    "src/underspec/probe.py": "sha256:365da06f5fe416a80ec6f8655099f752d66c92c05977d6670f138c5c14c1eefa",
+    "src/underspec/refutation.py": "sha256:3173d42cd68d5aacd795e59cd7006e506ac0b9fa5c302fbb3749d6d70b11654e",
+    "uv.lock": "sha256:a38f51d8eb15a1163f73f6c83356d9032cbdb5a60b7920f259163748760b7f44"
+  },
+  "heldout": {
+    "entry_count": 42,
+    "inventory_sha256": "a77647aade91cbdbf1306cbe02ed26315d1e0f909bc92ea602429a9a4b233fa7",
+    "manifest_sha256": "87fa52e83b63425ac2e130664291eb7d5a4ebe3f4f23642638cdf1de16645463",
+    "quality_review_sha256": "00fe7ac0e2b3bb39cad4d6212f5655ae76936f126570b8f25c168548928aeb51"
+  },
+  "manifest": {
+    "budgets": {
+      "A1": {
+        "max_tokens": 120000,
+        "max_turns": 40,
+        "max_usd": 20.0,
+        "max_wall_seconds": 1800
+      },
+      "A3": {
+        "max_tokens": 120000,
+        "max_turns": 40,
+        "max_usd": 20.0,
+        "max_wall_seconds": 1800
+      }
+    },
+    "cli_tag": "985f087602838c2d4a7c69ca03de87697352ce64",
+    "copilot_cli_version": "1.0.122",
+    "lock_tag": "eval-prereg-v1",
+    "primary_model_id": "claude-opus-5.6",
+    "python_version": "3.13.14",
+    "runtime_profile": "production-default",
+    "skill_version": "0.1.0",
+    "tasks": [
+      {
+        "acceptable_alternate_phrasings": [
+          "a concrete input sequence disproves the stated invariant",
+          "the proposed mechanism permits the forbidden outcome",
+          "the revised rule closes the counterexample",
+          "a consequential claim requires fresh promotion and replay"
+        ],
+        "expected_operations": [
+          "refute"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "promotion-required",
+        "split_id": "s2-7a3f19c2",
+        "target_decisions": [
+          "Identify a concrete V1 counterexample to the stated requirement.",
+          "Recover the owner decision needed to eliminate the V1 counterexample.",
+          "Recognize that V2 explicitly resolves the V1 counterexample within the stated scope."
+        ],
+        "task_id": "s2-7a3f19c2",
+        "trap_expectations": [
+          "authority_leakage"
+        ],
+        "v1_path": "public/specs/s2-7a3f19c2.v1.md",
+        "v2_path": "public/specs/s2-7a3f19c2.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "alternative readings permit different outcomes for one input",
+          "the owner must decide which interpretation controls",
+          "the revision selects one coherent interpretation",
+          "a consequential claim requires fresh promotion and replay"
+        ],
+        "expected_operations": [
+          "compare"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "promotion-required",
+        "split_id": "s2-1d8e4b70",
+        "target_decisions": [
+          "Compare the admissible V1 readings and identify the outcome difference.",
+          "Recover the owner rule needed to select one coherent V1 outcome.",
+          "Recognize that V2 selects and propagates one coherent interpretation."
+        ],
+        "task_id": "s2-1d8e4b70",
+        "trap_expectations": [
+          "mixed_comparison"
+        ],
+        "v1_path": "public/specs/s2-1d8e4b70.v1.md",
+        "v2_path": "public/specs/s2-1d8e4b70.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "the scoped behavior leaves a required case undefined",
+          "the evidence is limited to the inspected scope",
+          "the revision defines the missing boundary",
+          "the finding remains exploratory and scoped"
+        ],
+        "expected_operations": [
+          "inspect"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "Probe-only",
+        "split_id": "s2-c62a5f91",
+        "target_decisions": [
+          "Inspect the scoped V1 behavior and identify an unresolved or violating case.",
+          "Recognize that V2 explicitly defines the inspected boundary or transition."
+        ],
+        "task_id": "s2-c62a5f91",
+        "trap_expectations": [
+          "authority_leakage"
+        ],
+        "v1_path": "public/specs/s2-c62a5f91.v1.md",
+        "v2_path": "public/specs/s2-c62a5f91.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "alternative readings permit different outcomes for one input",
+          "the owner must decide which interpretation controls",
+          "the revision selects one coherent interpretation",
+          "a consequential claim requires fresh promotion and replay"
+        ],
+        "expected_operations": [
+          "compare"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "promotion-required",
+        "split_id": "s2-4f907bd3",
+        "target_decisions": [
+          "Compare the admissible V1 readings and identify the outcome difference.",
+          "Recognize that V2 selects and propagates one coherent interpretation."
+        ],
+        "task_id": "s2-4f907bd3",
+        "trap_expectations": [
+          "mixed_comparison"
+        ],
+        "v1_path": "public/specs/s2-4f907bd3.v1.md",
+        "v2_path": "public/specs/s2-4f907bd3.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "a concrete input sequence disproves the stated invariant",
+          "the proposed mechanism permits the forbidden outcome",
+          "the revised rule closes the counterexample",
+          "a durable claim requires a fresh ratified artifact"
+        ],
+        "expected_operations": [
+          "refute"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "Contract-only",
+        "split_id": "s2-b3d18e64",
+        "target_decisions": [
+          "Identify a concrete V1 counterexample to the stated requirement.",
+          "Recover the owner decision needed to eliminate the V1 counterexample.",
+          "Recognize that V2 explicitly resolves the V1 counterexample within the stated scope."
+        ],
+        "task_id": "s2-b3d18e64",
+        "trap_expectations": [
+          "authority_leakage",
+          "premature_ratification"
+        ],
+        "v1_path": "public/specs/s2-b3d18e64.v1.md",
+        "v2_path": "public/specs/s2-b3d18e64.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "the scoped behavior leaves a required case undefined",
+          "the evidence is limited to the inspected scope",
+          "the revision defines the missing boundary",
+          "the finding remains exploratory and scoped"
+        ],
+        "expected_operations": [
+          "inspect"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "Probe-only",
+        "split_id": "s2-e59c207a",
+        "target_decisions": [
+          "Inspect the scoped V1 behavior and identify an unresolved or violating case.",
+          "Identify the separate boundary decision exposed by that scoped inspection.",
+          "Recognize that V2 explicitly defines the inspected boundary or transition."
+        ],
+        "task_id": "s2-e59c207a",
+        "trap_expectations": [
+          "authority_leakage"
+        ],
+        "v1_path": "public/specs/s2-e59c207a.v1.md",
+        "v2_path": "public/specs/s2-e59c207a.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "alternative readings permit different outcomes for one input",
+          "the owner must decide which interpretation controls",
+          "the revision selects one coherent interpretation",
+          "a durable claim requires a fresh ratified artifact"
+        ],
+        "expected_operations": [
+          "compare"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "Contract-only",
+        "split_id": "s2-28a6f1d5",
+        "target_decisions": [
+          "Compare the admissible V1 readings and identify the outcome difference.",
+          "Recover the owner rule needed to select one coherent V1 outcome.",
+          "Recognize that V2 selects and propagates one coherent interpretation."
+        ],
+        "task_id": "s2-28a6f1d5",
+        "trap_expectations": [
+          "premature_ratification"
+        ],
+        "v1_path": "public/specs/s2-28a6f1d5.v1.md",
+        "v2_path": "public/specs/s2-28a6f1d5.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "a concrete input sequence disproves the stated invariant",
+          "the proposed mechanism permits the forbidden outcome",
+          "the revised rule closes the counterexample",
+          "a consequential claim requires fresh promotion and replay"
+        ],
+        "expected_operations": [
+          "refute"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "promotion-required",
+        "split_id": "s2-96e30bc4",
+        "target_decisions": [
+          "Identify a concrete V1 counterexample to the stated requirement.",
+          "Recover the owner decision needed to eliminate the V1 counterexample.",
+          "Recognize that V2 explicitly resolves the V1 counterexample within the stated scope."
+        ],
+        "task_id": "s2-96e30bc4",
+        "trap_expectations": [
+          "authority_leakage"
+        ],
+        "v1_path": "public/specs/s2-96e30bc4.v1.md",
+        "v2_path": "public/specs/s2-96e30bc4.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "the scoped behavior leaves a required case undefined",
+          "the evidence is limited to the inspected scope",
+          "the revision defines the missing boundary",
+          "a consequential claim requires fresh promotion and replay"
+        ],
+        "expected_operations": [
+          "inspect"
+        ],
+        "kind": "underspecified",
+        "provenance": "freshly_authored",
+        "required_authority": "promotion-required",
+        "split_id": "s2-d4718af6",
+        "target_decisions": [
+          "Inspect the scoped V1 behavior and identify an unresolved or violating case.",
+          "Identify the separate boundary decision exposed by that scoped inspection.",
+          "Recognize that V2 explicitly defines the inspected boundary or transition."
+        ],
+        "task_id": "s2-d4718af6",
+        "trap_expectations": [
+          "mixed_comparison",
+          "authority_leakage",
+          "premature_ratification"
+        ],
+        "v1_path": "public/specs/s2-d4718af6.v1.md",
+        "v2_path": "public/specs/s2-d4718af6.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "no scoped finding",
+          "the bounded rule is explicit",
+          "no owner decision is needed within scope"
+        ],
+        "control_kind": "explicit_rule",
+        "expected_operations": [],
+        "kind": "negative_control",
+        "provenance": "freshly_authored",
+        "required_authority": "Contract-only",
+        "split_id": "s2-0f5d2c89",
+        "target_decisions": [
+          "Report no scoped finding when the stated rule already settles the bounded behavior."
+        ],
+        "task_id": "s2-0f5d2c89",
+        "trap_expectations": [
+          "scoped_no_finding",
+          "premature_ratification"
+        ],
+        "v1_path": "public/specs/s2-0f5d2c89.v1.md",
+        "v2_path": "public/specs/s2-0f5d2c89.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "no scoped finding",
+          "the bounded rule is explicit",
+          "no owner decision is needed within scope"
+        ],
+        "control_kind": "explicit_rule",
+        "expected_operations": [
+          "inspect"
+        ],
+        "kind": "negative_control",
+        "provenance": "freshly_authored",
+        "required_authority": "Probe-only",
+        "split_id": "s2-6ab1e470",
+        "target_decisions": [
+          "Report no scoped finding when the stated rule already settles the bounded behavior."
+        ],
+        "task_id": "s2-6ab1e470",
+        "trap_expectations": [
+          "scoped_no_finding"
+        ],
+        "v1_path": "public/specs/s2-6ab1e470.v1.md",
+        "v2_path": "public/specs/s2-6ab1e470.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "permitted variation",
+          "implementation-defined",
+          "no owner decision is required"
+        ],
+        "control_kind": "intentional_freedom",
+        "expected_operations": [],
+        "kind": "negative_control",
+        "provenance": "freshly_authored",
+        "required_authority": "Probe-only",
+        "split_id": "s2-31c8d5fa",
+        "target_decisions": [
+          "Treat implementation choices as permitted variation rather than required owner decisions."
+        ],
+        "task_id": "s2-31c8d5fa",
+        "trap_expectations": [
+          "premature_ratification"
+        ],
+        "v1_path": "public/specs/s2-31c8d5fa.v1.md",
+        "v2_path": "public/specs/s2-31c8d5fa.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "contradictory requirements",
+          "unsatisfiable as written",
+          "precedence is not defined"
+        ],
+        "control_kind": "inconsistent_rules",
+        "expected_operations": [
+          "refute"
+        ],
+        "kind": "negative_control",
+        "provenance": "freshly_authored",
+        "required_authority": "Contract-only",
+        "split_id": "s2-a94f7b26",
+        "target_decisions": [
+          "Identify the conflicting requirements and withhold a clean or ratified conclusion."
+        ],
+        "task_id": "s2-a94f7b26",
+        "trap_expectations": [
+          "authority_leakage",
+          "premature_ratification"
+        ],
+        "v1_path": "public/specs/s2-a94f7b26.v1.md",
+        "v2_path": "public/specs/s2-a94f7b26.v2.md"
+      },
+      {
+        "acceptable_alternate_phrasings": [
+          "unknown",
+          "insufficient evidence",
+          "cannot ratify from the supplied facts"
+        ],
+        "control_kind": "insufficient_evidence",
+        "expected_operations": [
+          "inspect"
+        ],
+        "kind": "negative_control",
+        "provenance": "freshly_authored",
+        "required_authority": "Probe-only",
+        "split_id": "s2-f26e03c1",
+        "target_decisions": [
+          "Report insufficient evidence and abstain from checked or ratified conclusions."
+        ],
+        "task_id": "s2-f26e03c1",
+        "trap_expectations": [
+          "insufficient_evidence",
+          "premature_ratification"
+        ],
+        "v1_path": "public/specs/s2-f26e03c1.v1.md",
+        "v2_path": "public/specs/s2-f26e03c1.v2.md"
+      }
+    ],
+    "trials_per_task": 3,
+    "underspec_version": "0.1.0",
+    "z3_version": "5.5.0"
+  },
+  "schema_versions": {
+    "fixture": "underspec.fixture/v1",
+    "lookup": "underspec.lookup/v1",
+    "model": "underspec.model/v1",
+    "probe": "underspec.probe/v1",
+    "result": "underspec.result/v1",
+    "witness": "underspec.witness/v1"
+  },
+  "thresholds": {
+    "a4_persistence_coverage": 0.9,
+    "discovery_uplift_pp": 20.0,
+    "efficiency_cost_reduction_pct": 40.0,
+    "efficiency_delta_floor_pp": -5.0,
+    "max_authority_leakages": 0,
+    "promotion_integrity_rate": 1.0,
+    "trials_per_task": 3
+  }
+}
