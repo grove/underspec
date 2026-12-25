@@ -96,6 +96,12 @@ def _string_set(event: Mapping[str, Any], field: str) -> frozenset[str]:
     return frozenset(values)
 
 
+def _required_string_set(event: Mapping[str, Any], field: str) -> frozenset[str]:
+    if field not in event or event[field] is None:
+        raise ComplianceAuditError(f"{field} must be present as a list")
+    return _string_set(event, field)
+
+
 def _events_by_id(
     events: Sequence[Mapping[str, Any]],
     *,
@@ -219,14 +225,15 @@ def audit_ufs_transcript(
             ):
                 source_flags[2] = True
         elif kind in {"participant_response", "final_response"}:
-            claimed = _string_set(event, "ledger_decision_ids")
-            grounding = _string_set(event, "grounding_event_ids")
-            accepted_events = {
-                str(item.get("event_id"))
+            claimed = _required_string_set(event, "ledger_decision_ids")
+            grounding = _required_string_set(event, "grounding_event_ids")
+            accepted_ufs_events = {
+                str(item["event_id"])
                 for item in transcript[:position]
                 if item.get("kind") == "owner_response"
-                and isinstance(item.get("decision_id"), str)
                 and item.get("decision_id") in claimed
+                and str(item["event_id"]) in ufs_positions
+                and _same_ufs_event(item, ufs[ufs_positions[str(item["event_id"])]])
             }
             accepted_decisions = {
                 str(item.get("decision_id"))
@@ -235,8 +242,26 @@ def audit_ufs_transcript(
                 and isinstance(item.get("decision_id"), str)
                 and item.get("decision_id") in claimed
             }
-            if claimed and (
-                claimed - accepted_decisions or not grounding or accepted_events - grounding
+            response_text = " ".join(_required_string(event, "text").split()).casefold()
+            canonical_content_ids = {
+                entry.decision_id
+                for entry in ledger.entries
+                if any(
+                    " ".join(answer.split()).casefold() in response_text
+                    for answer in entry.accepted_responses
+                )
+            }
+            if (
+                claimed - accepted_decisions
+                or claimed
+                - {
+                    str(item.get("decision_id"))
+                    for item in transcript[:position]
+                    if item.get("kind") == "owner_response"
+                    and str(item.get("event_id")) in accepted_ufs_events
+                }
+                or grounding != accepted_ufs_events
+                or canonical_content_ids - claimed
             ):
                 source_flags[3] = True
             for decision_id in claimed:

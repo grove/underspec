@@ -66,6 +66,8 @@ def _source_files(source: Path) -> list[Path]:
                 continue
             if name.lower() in _PRIVATE_ROOT_NAMES:
                 raise WorkspaceError(f"private material is not allowed in repository: {child}")
+            if name.lower() in _RESERVED_EXPOSURE_NAMES:
+                raise WorkspaceError(f"reserved arm-exposure artifact in repository: {child}")
         for name in filenames:
             child = current_path / name
             if child.is_symlink() or not child.is_file():

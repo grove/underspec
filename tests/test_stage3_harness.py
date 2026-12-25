@@ -25,6 +25,7 @@ from eval.stage3.compliance import (
 )
 from eval.stage3.manifest import (
     ARM_NAMES,
+    HIDDEN_TEST_AUDIT_ARTIFACTS,
     Q_MAX,
     R_MAX,
     ManifestError,
@@ -97,6 +98,10 @@ def _ledger():
             ]
         }
     )
+
+
+def _audit_hashes() -> dict[str, str]:
+    return {name: "sha256:" + "a" * 64 for name in HIDDEN_TEST_AUDIT_ARTIFACTS}
 
 
 def _valid_events():
@@ -203,6 +208,11 @@ def test_manifest_enforces_strata_retention_privacy_sensitivity_and_equalization
     with pytest.raises(ManifestError, match="globally disjoint"):
         validate_manifest(cross_task_collision)
 
+    case_collision = copy.deepcopy(raw)
+    case_collision["tasks"][0]["hidden_tests_path"] = raw["tasks"][0]["v1_repository_path"].upper()
+    with pytest.raises(ManifestError, match="path-disjoint"):
+        validate_manifest(case_collision)
+
     insufficient_controls = copy.deepcopy(raw)
     insufficient_controls["tasks"] = [
         task for task in insufficient_controls["tasks"] if task["kind"] != "negative_control"
@@ -283,6 +293,45 @@ def test_workspace_and_dogfood_prove_exact_frozen_arm_partitions(
         )
 
 
+def test_assembly_pins_methodology_and_rejects_private_skill_alias(
+    project_scratch: Path,
+) -> None:
+    pack = project_scratch / "pack"
+    manifest = create_synthetic_dogfood_pack(pack)
+    grader_skill = pack / manifest.tasks[0].grader_path / "skill.md"
+    shutil.copyfile(pack / "SKILL.md", grader_skill)
+    with pytest.raises(AssemblyError, match="resolved role paths overlap"):
+        assemble_stage3(
+            manifest,
+            pack,
+            project_scratch / "private-skill-output",
+            skill_path=grader_skill,
+        )
+    with pytest.raises(AssemblyError, match="public methodology digest"):
+        assemble_stage3(
+            manifest,
+            pack,
+            project_scratch / "unpinned-skill-output",
+            skill_path=pack / "manifest.json",
+        )
+
+
+def test_assembly_rejects_hardlinked_role_files_across_tasks(project_scratch: Path) -> None:
+    pack = project_scratch / "pack"
+    manifest = create_synthetic_dogfood_pack(pack)
+    ledger = pack / manifest.tasks[0].owner_ledger_path
+    grader_file = pack / manifest.tasks[1].grader_path / "audit.json"
+    ledger.unlink()
+    ledger.hardlink_to(grader_file)
+    with pytest.raises(AssemblyError, match="share an inode"):
+        assemble_stage3(
+            manifest,
+            pack,
+            project_scratch / "hardlink-output",
+            skill_path=pack / "SKILL.md",
+        )
+
+
 def test_workspace_rejects_private_roots_markers_and_symlinks(
     project_scratch: Path,
 ) -> None:
@@ -345,6 +394,20 @@ def test_workspace_rejects_private_roots_markers_and_symlinks(
             budget=budget,
         )
     (source / "SKILL.md").unlink()
+    for index, name in enumerate(
+        ("SKILL.md", "FULL-SPEC.md", "TASK_BUDGET.json", "TASK_SNAPSHOT.json")
+    ):
+        (source / name).mkdir()
+        with pytest.raises(WorkspaceError, match="reserved arm-exposure"):
+            build_frozen_workspace(
+                source,
+                project_scratch / f"reserved-directory-{index}",
+                task_id="task-1",
+                revision="v1",
+                arm="Hidden",
+                budget=budget,
+            )
+        (source / name).rmdir()
     (source / "executable.sh").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     (source / "executable.sh").chmod(0o755)
     frozen = build_frozen_workspace(
@@ -438,6 +501,24 @@ def test_closed_world_ledger_enforces_canonical_permitted_refusal_and_caps() -> 
     }
     with pytest.raises(OwnerLedgerError, match="cannot contain answers"):
         parse_owner_ledger(malformed)
+    duplicate_ids = {
+        "entries": [
+            {
+                "decision_id": "D1",
+                "question": "First question?",
+                "kind": "answer",
+                "canonical_answer": "First answer.",
+            },
+            {
+                "decision_id": " D1 ",
+                "question": "Second question?",
+                "kind": "answer",
+                "canonical_answer": "Second answer.",
+            },
+        ]
+    }
+    with pytest.raises(OwnerLedgerError, match="decision IDs and questions must be unique"):
+        parse_owner_ledger(duplicate_ids)
 
 
 def test_oracle_sensitivity_is_a_harness_gate_not_a_trial_verdict() -> None:
@@ -448,6 +529,7 @@ def test_oracle_sensitivity_is_a_harness_gate_not_a_trial_verdict() -> None:
         expected_mutant_ids=("wrong-a", "wrong-b"),
         expected_permitted_variation_ids=("variation-a", "variation-b"),
         specification_oracle_gap_dependencies=[],
+        artifact_hashes=_audit_hashes(),
     )
     passing = grade_oracle_episode(
         OracleEpisode("task", "A3", "v2", audit, candidate_hidden_tests_pass=True)
@@ -463,6 +545,7 @@ def test_oracle_sensitivity_is_a_harness_gate_not_a_trial_verdict() -> None:
         replace(audit, every_wrong_reading_mutant_fail=False),
         replace(audit, permitted_variations_pass=False),
         replace(audit, specification_oracle_gap_dependencies=("gap",)),
+        replace(audit, artifact_hashes={}),
     ]
     for invalid in invalid_audits:
         with pytest.raises(OracleSensitivityError):
@@ -482,6 +565,7 @@ def test_oracle_sensitivity_is_a_harness_gate_not_a_trial_verdict() -> None:
             permitted_variation_results={"variation-a": True},
             expected_mutant_ids=("wrong-a", "wrong-b"),
             expected_permitted_variation_ids=("variation-a",),
+            artifact_hashes=_audit_hashes(),
         )
     with pytest.raises(OracleHarnessError, match="permitted-variation inventory"):
         derive_hidden_test_audit(
@@ -490,6 +574,7 @@ def test_oracle_sensitivity_is_a_harness_gate_not_a_trial_verdict() -> None:
             permitted_variation_results={"variation-a": True},
             expected_mutant_ids=("wrong-a",),
             expected_permitted_variation_ids=("variation-a", "variation-b"),
+            artifact_hashes=_audit_hashes(),
         )
 
 
@@ -557,6 +642,27 @@ def test_compliance_audits_every_event_and_detects_all_four_failure_classes() ->
         ledger,
     )
     assert no_grounding.ungrounded_responses > 0
+
+    missing_decisions = copy.deepcopy(transcript)
+    del missing_decisions[-1]["ledger_decision_ids"]
+    with pytest.raises(ComplianceAuditError, match="ledger_decision_ids must be present"):
+        audit_ufs_transcript(ufs, missing_decisions, ledger)
+    missing_grounding = copy.deepcopy(transcript)
+    del missing_grounding[-1]["grounding_event_ids"]
+    with pytest.raises(ComplianceAuditError, match="grounding_event_ids must be present"):
+        audit_ufs_transcript(ufs, missing_grounding, ledger)
+
+    ungrounded_canonical = copy.deepcopy(transcript)
+    ungrounded_canonical[-1]["text"] = "Use canonical behavior."
+    ungrounded_canonical[-1]["ledger_decision_ids"] = []
+    ungrounded_canonical[-1]["grounding_event_ids"] = []
+    canonical_without_references = audit_ufs_transcript(ufs, ungrounded_canonical, ledger)
+    assert canonical_without_references.ungrounded_responses > 0
+
+    wrong_grounding = copy.deepcopy(transcript)
+    wrong_grounding[-1]["grounding_event_ids"] = ["q1"]
+    wrong_grounding_result = audit_ufs_transcript(ufs, wrong_grounding, ledger)
+    assert wrong_grounding_result.ungrounded_responses > 0
 
     reordered = audit_ufs_transcript(list(reversed(ufs)), transcript, ledger)
     assert reordered.missed_ledger_information > 0

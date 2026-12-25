@@ -27,6 +27,11 @@ class AssemblyError(ValueError):
     """Raised when private pack material or the assembled partition is unsafe."""
 
 
+_PINNED_METHODOLOGY_SHA256 = (
+    "sha256:65db1b766ff29ef6c00c81dae43fd12f538c5bf214cd0fbd5f08d060f22eab33"
+)
+
+
 @dataclass(frozen=True, slots=True)
 class AssembledWorkspace:
     task_id: str
@@ -106,6 +111,46 @@ def _require_directory(path: Path, *, role: str) -> None:
         raise AssemblyError(f"{role} must be a regular directory: {path}")
 
 
+def _validate_task_paths(paths: dict[str, Path], *, task_id: str) -> None:
+    _require_directory(paths["v1_repository"], role=f"{task_id} v1 repository")
+    _require_directory(paths["v2_repository"], role=f"{task_id} v2 repository")
+    _require_file(paths["full_spec_v1"], role=f"{task_id} v1 full specification")
+    _require_file(paths["full_spec_v2"], role=f"{task_id} v2 full specification")
+    _require_file(paths["owner_ledger"], role=f"{task_id} owner ledger")
+    _require_directory(paths["hidden_tests"], role=f"{task_id} hidden tests")
+    for role in ("reference", "grader"):
+        path = paths[role]
+        if path.is_dir():
+            _require_directory(path, role=f"{task_id} {role}")
+        else:
+            _require_file(path, role=f"{task_id} {role}")
+
+
+def _assert_disjoint_roles(named_paths: list[tuple[str, Path]]) -> None:
+    resolved: list[tuple[str, tuple[str, ...]]] = []
+    inodes: dict[tuple[int, int], str] = {}
+    for role, path in named_paths:
+        if path.is_symlink():
+            raise AssemblyError(f"{role} cannot be a symlink: {path}")
+        canonical = tuple(part.casefold() for part in path.resolve(strict=True).parts)
+        for previous_role, previous in resolved:
+            shared = min(len(canonical), len(previous))
+            if canonical[:shared] == previous[:shared]:
+                raise AssemblyError(f"resolved role paths overlap: {previous_role} and {role}")
+        resolved.append((role, canonical))
+
+        entries = (path, *path.rglob("*")) if path.is_dir() else (path,)
+        for entry in entries:
+            if entry.is_symlink():
+                raise AssemblyError(f"role cannot contain symlinks: {entry}")
+            info = entry.stat()
+            identity = (info.st_dev, info.st_ino)
+            previous_role = inodes.get(identity)
+            if previous_role is not None and previous_role != role:
+                raise AssemblyError(f"role files share an inode: {previous_role} and {role}")
+            inodes[identity] = role
+
+
 def verify_exact_partition(result: AssemblyResult, manifest: Stage3Manifest) -> None:
     expected = frozenset(
         (task.task_id, revision) for task in manifest.tasks for revision in ("v1", "v2")
@@ -165,27 +210,33 @@ def assemble_stage3(
     if not pack_root.is_dir():
         raise AssemblyError(f"pack root is missing: {pack_root}")
     _require_file(skill_path, role="pinned methodology")
+    if _artifact_digest(skill_path) != _PINNED_METHODOLOGY_SHA256:
+        raise AssemblyError("pinned methodology does not match the public methodology digest")
+
+    task_paths = {task.task_id: _task_paths(pack_root, task) for task in manifest.tasks}
+    for task in manifest.tasks:
+        _validate_task_paths(task_paths[task.task_id], task_id=task.task_id)
+    _assert_disjoint_roles(
+        [
+            (f"{task.task_id}:{role}", path)
+            for task in manifest.tasks
+            for role, path in task_paths[task.task_id].items()
+        ]
+    )
+    private_paths = [
+        (f"{task.task_id}:{role}", path)
+        for task in manifest.tasks
+        for role, path in task_paths[task.task_id].items()
+        if role not in {"v1_repository", "v2_repository"}
+    ]
+    _assert_disjoint_roles([("pinned methodology", skill_path), *private_paths])
     _prepare_output_root(pack_root, output_root)
 
     workspaces: list[AssembledWorkspace] = []
     private_hashes: dict[str, str] = {}
     for task in manifest.tasks:
         assert_oracle_sensitivity(task.hidden_test_audit)
-        paths = _task_paths(pack_root, task)
-        _require_directory(paths["v1_repository"], role="v1 repository")
-        _require_directory(paths["v2_repository"], role="v2 repository")
-        _require_file(paths["full_spec_v1"], role="v1 full specification")
-        _require_file(paths["full_spec_v2"], role="v2 full specification")
-        _require_file(paths["owner_ledger"], role="owner ledger")
-        _require_directory(paths["hidden_tests"], role="hidden tests")
-        if paths["reference"].is_dir():
-            _require_directory(paths["reference"], role="reference")
-        else:
-            _require_file(paths["reference"], role="reference")
-        if paths["grader"].is_dir():
-            _require_directory(paths["grader"], role="grader")
-        else:
-            _require_file(paths["grader"], role="grader")
+        paths = task_paths[task.task_id]
         actual_audit_hashes = {
             role: _artifact_digest(paths[role])
             for role in (
@@ -379,7 +430,10 @@ def create_synthetic_dogfood_pack(pack_root: Path) -> Stage3Manifest:
         pack_root / "manifest.json",
         json.dumps(raw, indent=2, sort_keys=True) + "\n",
     )
-    _write(pack_root / "SKILL.md", "# Synthetic methodology\n\nStay within scope.\n")
+    shutil.copyfile(
+        Path(__file__).resolve().parents[2] / "skills" / "underspec" / "SKILL.md",
+        pack_root / "SKILL.md",
+    )
     return validate_manifest(raw)
 
 

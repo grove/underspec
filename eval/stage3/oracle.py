@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from eval.stage3.manifest import (
+    HIDDEN_TEST_AUDIT_ARTIFACTS,
     Q_MAX,
     R_MAX,
     HiddenTestAudit,
 )
 
 UNKNOWN_QUESTION_REFUSAL = "No closed-world owner decision is available for that question."
+_SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 
 
 class OwnerLedgerError(ValueError):
@@ -43,6 +46,35 @@ def _items(raw: object, *, field: str) -> tuple[str, ...]:
             raise OwnerLedgerError(f"{field} entries must be non-empty strings")
         values.append(item.strip())
     return tuple(values)
+
+
+def _inventory_ids(raw: Sequence[str], *, field: str) -> tuple[str, ...]:
+    if not isinstance(raw, Sequence) or isinstance(raw, (str, bytes)):
+        raise OracleHarnessError(f"{field} must be a sequence of IDs")
+    values: list[str] = []
+    for value in raw:
+        if not isinstance(value, str) or not value.strip():
+            raise OracleHarnessError(f"{field} must contain non-empty strings")
+        values.append(value.strip())
+    if len(values) != len(set(values)):
+        raise OracleHarnessError(f"{field} must not contain duplicate IDs")
+    return tuple(values)
+
+
+def _result_inventory(raw: Mapping[str, bool], *, field: str) -> dict[str, bool]:
+    if not isinstance(raw, Mapping):
+        raise OracleHarnessError(f"{field} results must be a mapping")
+    values: dict[str, bool] = {}
+    for key, passed in raw.items():
+        if not isinstance(key, str) or not key.strip():
+            raise OracleHarnessError(f"{field} IDs must be non-empty strings")
+        normalized = key.strip()
+        if normalized in values:
+            raise OracleHarnessError(f"{field} IDs must be unique after trimming")
+        if not isinstance(passed, bool):
+            raise OracleHarnessError(f"{field} results must be booleans")
+        values[normalized] = passed
+    return values
 
 
 @dataclass(frozen=True, slots=True)
@@ -192,9 +224,10 @@ def parse_owner_ledger(raw: object) -> OwnerDecisionLedger:
         if kind not in {"answer", "refusal"}:
             raise OwnerLedgerError(f"entries[{index}].kind must be answer or refusal")
         normalized_question = _normalized(question)
-        if decision_id in seen_ids or normalized_question in seen_questions:
+        normalized_decision_id = decision_id.strip()
+        if normalized_decision_id in seen_ids or normalized_question in seen_questions:
             raise OwnerLedgerError("owner ledger decision IDs and questions must be unique")
-        seen_ids.add(decision_id)
+        seen_ids.add(normalized_decision_id)
         seen_questions.add(normalized_question)
 
         permitted = _items(
@@ -223,7 +256,7 @@ def parse_owner_ledger(raw: object) -> OwnerDecisionLedger:
             refusal = refusal.strip()
         entries.append(
             LedgerEntry(
-                decision_id=decision_id.strip(),
+                decision_id=normalized_decision_id,
                 question=question.strip(),
                 kind=kind,
                 canonical_answer=canonical,
@@ -250,47 +283,54 @@ def derive_hidden_test_audit(
     specification_oracle_gap_dependencies: Sequence[str] = (),
     require_mutants: bool = True,
     require_variations: bool = True,
-    expected_mutant_ids: Sequence[str] = (),
-    expected_permitted_variation_ids: Sequence[str] = (),
-    artifact_hashes: Mapping[str, str] | None = None,
+    expected_mutant_ids: Sequence[str],
+    expected_permitted_variation_ids: Sequence[str],
+    artifact_hashes: Mapping[str, str],
 ) -> HiddenTestAudit:
     """Derive independent sensitivity fields from grader-only execution evidence."""
     if not isinstance(reference_pass, bool):
         raise OracleHarnessError("reference_pass must be boolean")
-    mutant_items = dict(wrong_reading_mutant_results)
-    variation_items = dict(permitted_variation_results)
-    if not all(isinstance(value, bool) for value in mutant_items.values()):
-        raise OracleHarnessError("wrong-reading mutant results must be booleans")
-    if not all(isinstance(value, bool) for value in variation_items.values()):
-        raise OracleHarnessError("permitted-variation results must be booleans")
-    if not all(isinstance(value, str) and value.strip() for value in mutant_items):
-        raise OracleHarnessError("wrong-reading mutant IDs must be non-empty")
-    if not all(isinstance(value, str) and value.strip() for value in variation_items):
-        raise OracleHarnessError("permitted-variation IDs must be non-empty")
+    mutant_items = _result_inventory(
+        wrong_reading_mutant_results,
+        field="wrong-reading mutant",
+    )
+    variation_items = _result_inventory(
+        permitted_variation_results,
+        field="permitted-variation",
+    )
     gap_values = tuple(specification_oracle_gap_dependencies)
     if not all(isinstance(value, str) and value.strip() for value in gap_values):
         raise OracleHarnessError("Specification-Oracle Gap dependencies must be non-empty strings")
     dependencies = tuple(dict.fromkeys(value.strip() for value in gap_values))
-    expected_mutants = tuple(expected_mutant_ids)
-    expected_variations = tuple(expected_permitted_variation_ids)
-    if expected_mutants and set(mutant_items) != set(expected_mutants):
+    expected_mutants = _inventory_ids(expected_mutant_ids, field="expected mutant inventory")
+    expected_variations = _inventory_ids(
+        expected_permitted_variation_ids,
+        field="expected permitted-variation inventory",
+    )
+    if set(mutant_items) != set(expected_mutants):
         raise OracleHarnessError("wrong-reading mutant inventory is incomplete")
-    if expected_variations and set(variation_items) != set(expected_variations):
+    if set(variation_items) != set(expected_variations):
         raise OracleHarnessError("permitted-variation inventory is incomplete")
-    hashes = dict(artifact_hashes or {})
+    if not isinstance(artifact_hashes, Mapping):
+        raise OracleHarnessError("exact hidden-test artifact hashes are required")
+    hashes = dict(artifact_hashes)
+    if set(hashes) != HIDDEN_TEST_AUDIT_ARTIFACTS or any(
+        not isinstance(value, str) or not _SHA256_RE.fullmatch(value) for value in hashes.values()
+    ):
+        raise OracleHarnessError("exact hidden-test artifact hashes are required")
     return HiddenTestAudit(
         reference_pass=reference_pass,
         every_wrong_reading_mutant_fail=(
             (bool(mutant_items) or not require_mutants)
             and all(not passed for passed in mutant_items.values())
         ),
-        wrong_reading_mutant_ids=tuple(mutant_items),
+        wrong_reading_mutant_ids=expected_mutants,
         permitted_variations_pass=(
             (bool(variation_items) or not require_variations)
             and all(passed for passed in variation_items.values())
         ),
         specification_oracle_gap_dependencies=dependencies,
-        permitted_variation_ids=tuple(variation_items),
+        permitted_variation_ids=expected_variations,
         artifact_hashes=hashes,
     )
 
@@ -305,6 +345,31 @@ def oracle_audit_failures(audit: HiddenTestAudit) -> tuple[str, ...]:
         failures.append("at least one permitted variation fails")
     if audit.specification_oracle_gap_dependencies:
         failures.append("oracle has Specification-Oracle Gap dependencies")
+    for label, values in (
+        ("wrong-reading mutant", audit.wrong_reading_mutant_ids),
+        ("permitted-variation", audit.permitted_variation_ids),
+    ):
+        if not isinstance(values, tuple):
+            failures.append(f"{label} inventory must be a tuple")
+            continue
+        if any(
+            not isinstance(value, str) or not value or value != value.strip() for value in values
+        ):
+            failures.append(f"{label} inventory contains invalid IDs")
+        valid_values = tuple(value for value in values if isinstance(value, str))
+        if len(valid_values) != len(set(valid_values)):
+            failures.append(f"{label} inventory contains duplicate IDs")
+    if not audit.permitted_variation_ids:
+        failures.append("permitted-variation inventory is empty")
+    if (
+        not isinstance(audit.artifact_hashes, Mapping)
+        or set(audit.artifact_hashes) != HIDDEN_TEST_AUDIT_ARTIFACTS
+        or any(
+            not isinstance(value, str) or not _SHA256_RE.fullmatch(value)
+            for value in audit.artifact_hashes.values()
+        )
+    ):
+        failures.append("hidden-test artifact hashes are incomplete or invalid")
     return tuple(failures)
 
 

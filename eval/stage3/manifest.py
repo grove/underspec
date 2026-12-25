@@ -15,7 +15,7 @@ R_MAX = 2
 
 _TASK_KINDS = frozenset({"ambiguity", "negative_control"})
 _SHA256_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
-_AUDIT_ARTIFACTS = frozenset(
+HIDDEN_TEST_AUDIT_ARTIFACTS = frozenset(
     {"hidden_tests", "reference", "full_spec_v1", "full_spec_v2", "owner_ledger"}
 )
 _ROLE_FIELDS = (
@@ -165,8 +165,8 @@ def _relative_path(raw: object, *, field: str, errors: list[str]) -> str:
 def _paths_overlap(left: str, right: str) -> bool:
     if not left or not right:
         return False
-    a = PurePosixPath(left).parts
-    b = PurePosixPath(right).parts
+    a = tuple(part.casefold() for part in PurePosixPath(left).parts)
+    b = tuple(part.casefold() for part in PurePosixPath(right).parts)
     shorter = min(len(a), len(b))
     return a[:shorter] == b[:shorter]
 
@@ -247,8 +247,12 @@ def _parse_audit(
     )
     artifact_hashes_raw = raw.get("artifact_hashes")
     artifact_hashes: dict[str, str] = {}
-    if not isinstance(artifact_hashes_raw, dict) or set(artifact_hashes_raw) != _AUDIT_ARTIFACTS:
-        errors.append(f"{field}.artifact_hashes must contain exactly {sorted(_AUDIT_ARTIFACTS)}")
+    if not isinstance(artifact_hashes_raw, dict) or set(artifact_hashes_raw) != (
+        HIDDEN_TEST_AUDIT_ARTIFACTS
+    ):
+        errors.append(
+            f"{field}.artifact_hashes must contain exactly {sorted(HIDDEN_TEST_AUDIT_ARTIFACTS)}"
+        )
     else:
         for name, value in artifact_hashes_raw.items():
             if not isinstance(value, str) or not _SHA256_RE.fullmatch(value):

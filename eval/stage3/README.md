@@ -9,7 +9,8 @@ or external owner service.
 - `manifest.py` validates a private task pack before assembly. Every task has two
   frozen repository revisions (`v1` and `v2`), exact retained-requirement IDs,
   path-disjoint `hidden`, `reference`, `owner ledger`, and `grader` artifacts,
-  and independent hidden-test sensitivity fields.
+  and independent hidden-test sensitivity fields. Role separation is
+  case-insensitive and assembly checks resolved paths and file identities.
 - `oracle.py` implements the closed-world Owner Decision Ledger. It returns only a
   canonical answer, an explicitly permitted variation, or a fixed refusal. The
   total question budget is `Q_max = 3`; interactions may use at most
@@ -19,8 +20,9 @@ or external owner service.
   roots, and grader markers are excluded.
 - `assembly.py` prepares the exact Cartesian partition of every task revision
   across `Hidden`, `A1`, `A3`, and `Full-Spec`. All four arm budgets are exactly
-  equal. `A1`/`A3` receive the pinned `SKILL.md`; `Full-Spec` receives only its
-  participant-visible full Specification.
+  equal. `A1`/`A3` receive the public `SKILL.md` pinned by byte digest, with
+  private-role aliases rejected; `Full-Spec` receives only its participant-visible
+  full Specification.
 - `compliance.py` audits 100% of both the User-Facing Surface (UFS) and
   participant transcript for premature disclosure, goal deviation, missed
   ledger information, and ungrounded responses.
@@ -35,6 +37,9 @@ participant workspace. The hidden-test audit must independently record:
 2. every wrong-reading mutant fails;
 3. every listed permitted variation passes; and
 4. there are zero Specification–Oracle Gap dependencies.
+
+The mutant and permitted-variation inventories and exact SHA-256 hashes for all
+five audited private artifacts are mandatory inputs to the sensitivity gate.
 
 An invalid oracle is an `OracleSensitivityError` (a harness failure), never a
 participant pass or fail. Trial grading starts only after all four independent
@@ -59,10 +64,10 @@ other role and from both repository snapshots.
 
 Each UFS event is also retained verbatim in the transcript by `event_id`.
 Questions use `kind: owner_question`; responses use `kind: owner_response`.
-Participant events carry `goal_aligned`. Final responses that invoke a ledger
-decision list both `ledger_decision_ids` and the `grounding_event_ids` for the
-grounded UFS responses. The auditor accepts only ledger-matched canonical
-answers, permitted variations, or canonical refusals.
+Participant events carry `goal_aligned`. Final responses provide both
+`ledger_decision_ids` and `grounding_event_ids`. Ledger content must cite the
+exact prior UFS responses that ground it. The auditor accepts only ledger-matched
+canonical answers, permitted variations, or canonical refusals.
 
 `audit_ufs_transcript(...)` reports complete event coverage and separate counts
 for premature disclosure, goal deviation, missed ledger information, and
