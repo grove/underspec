@@ -47,3 +47,19 @@ _Avoid_: Suppression, ignored bug, **Competing Reading**
 **Consumer Assumption**:
 A named guarantee that a caller or consumer expects a **Specification** to enforce over inputs and behaviors, checked for entailment under the **Formal Model**.
 _Avoid_: Invariant (when unverified caller expectation), assertion
+
+**Obligation**:
+A normative constraint in a **Formal Model** derived directly from authoritative **Specification** prose and linked to its source clauses.
+_Avoid_: Rule (when mixed with assumptions), default
+
+**Modeling Assumption**:
+An explicit scope bound, domain fact, or environment choice introduced when constructing a **Formal Model**, kept strictly separate from authoritative **Obligations**.
+_Avoid_: Hidden default, implicit bound, **Obligation**
+
+**Coverage Ledger**:
+A non-collapsible accounting that places every source clause of a **Specification** into exactly one status bucket (`modeled`, `competing_readings`, `abstracted`, `unmodeled_unsupported`, or `non_normative`).
+_Avoid_: Completion percentage, coverage score
+
+**Splitting Witness**:
+A concrete input and behavior pair accepted by one **Competing Reading** and rejected by another, used to distinguish interpretive forks from single-model **Divergence**.
+_Avoid_: Counterexample (when comparing two readings rather than violating one model)
