@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -34,6 +35,7 @@ def prepare_trial_workspace(
     trial_index: int,
     phase: str,
     skill_path: Path | None = None,
+    prior_workspace: Path | None = None,
 ) -> Path:
     """Create one isolated participant workspace with no grader-only material."""
     if arm not in _ARM_NAMES:
@@ -57,6 +59,10 @@ def prepare_trial_workspace(
     )
     if "SKILL.md" in spec_files:
         (workspace / "SKILL.md").chmod(0o444)
+    if arm.startswith("A4-") and prior_workspace is None:
+        raise ValueError(f"{arm} requires the matched v1 participant workspace")
+    if prior_workspace is not None:
+        _seed_prior_artifacts(workspace, prior_workspace, arm=arm)
     return workspace
 
 
@@ -161,6 +167,15 @@ def run_trial(
         "usage": usage,
         "transcript": str(transcript_path),
     }
+    if trial.arm == "A4-Underspec" and not timed_out and return_code == 0:
+        remaining_seconds = max(0.0, max_wall_seconds - elapsed)
+        result["offline_recheck"] = _run_offline_recheck(
+            workspace,
+            result_dir,
+            underspec_bin_dir=underspec_bin_dir,
+            max_wall_seconds=remaining_seconds,
+        )
+        result["wall_seconds"] = time.monotonic() - started
     (result_dir / "trial-result.json").write_text(
         json.dumps(result, indent=2) + "\n", encoding="utf-8"
     )
@@ -212,8 +227,11 @@ def _participant_prompt(trial: Stage2Trial) -> str:
         )
     else:
         method = (
-            "Read SKILL.md and perform the zero-LLM offline recheck path when a pinned "
-            "Underspec Baseline is available. Do not call a language model for replay."
+            "Read SKILL.md and materialize the v2 Formal Model from the V2 Specification "
+            "using the prior v1 artifacts under PRIOR-V1/. Write the exact pair "
+            "PRIOR-V1/.underspec/a4/baseline.json and .underspec/a4/revised.json plus "
+            ".underspec/a4/decisions.json when possible. The runner will execute the "
+            "pinned recheck separately with zero LLM calls."
         )
     return f"{common}\n\n{method}"
 
@@ -232,3 +250,98 @@ def _decode_output(raw: str | bytes | None) -> str:
     if raw is None:
         return ""
     return raw.decode("utf-8", errors="replace") if isinstance(raw, bytes) else raw
+
+
+def _seed_prior_artifacts(workspace: Path, prior_workspace: Path, *, arm: str) -> None:
+    destination = workspace / "PRIOR-V1"
+    destination.mkdir(parents=True, exist_ok=True)
+    if arm == "A4-Baseline":
+        notes = destination / "notes"
+        notes.mkdir()
+        for path in prior_workspace.rglob("*"):
+            if path.is_file() and path.suffix.lower() in {".md", ".rst", ".txt"}:
+                if path.name in {"SPEC-V1.md", "SKILL.md"}:
+                    continue
+                relative = path.relative_to(prior_workspace)
+                target = notes / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+    elif arm == "A4-Underspec":
+        prior_underspec = prior_workspace / ".underspec"
+        if not prior_underspec.is_dir():
+            raise ValueError("A4-Underspec requires prior A3 .underspec authority artifacts")
+        shutil.copytree(prior_underspec, destination / ".underspec")
+    subprocess.run(["git", "add", "."], cwd=workspace, check=True)
+    subprocess.run(
+        ["git", "commit", "--amend", "-q", "--no-edit"],
+        cwd=workspace,
+        check=True,
+    )
+
+
+def _run_offline_recheck(
+    workspace: Path,
+    result_dir: Path,
+    *,
+    underspec_bin_dir: Path | None,
+    max_wall_seconds: float,
+) -> dict[str, Any]:
+    result_dir.mkdir(parents=True, exist_ok=True)
+    if underspec_bin_dir is None:
+        return {
+            "attempted": False,
+            "zero_llm_calls": False,
+            "reason": "underspec_binary_unavailable",
+        }
+    baseline = workspace / ".underspec" / "a4" / "baseline.json"
+    revised = workspace / ".underspec" / "a4" / "revised.json"
+    decisions = workspace / ".underspec" / "a4" / "decisions.json"
+    if not baseline.is_file() or not revised.is_file():
+        return {
+            "attempted": False,
+            "zero_llm_calls": False,
+            "reason": "materialized_recheck_pair_missing",
+        }
+    command = [
+        str(underspec_bin_dir / "underspec"),
+        "recheck",
+        str(baseline),
+        str(revised),
+        "--out",
+        str(result_dir / "offline-recheck"),
+    ]
+    if decisions.is_file():
+        command.extend(["--decisions", str(decisions)])
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(
+            command,
+            cwd=workspace,
+            capture_output=True,
+            text=True,
+            timeout=max_wall_seconds,
+            check=False,
+        )
+        stdout = proc.stdout
+        stderr = proc.stderr
+        return_code = proc.returncode
+        timed_out = False
+    except subprocess.TimeoutExpired as exc:
+        stdout = _decode_output(exc.stdout)
+        stderr = _decode_output(exc.stderr)
+        return_code = 124
+        timed_out = True
+    payload = {
+        "attempted": True,
+        "zero_llm_calls": True,
+        "command": command,
+        "return_code": return_code,
+        "timed_out": timed_out,
+        "wall_seconds": time.monotonic() - started,
+        "stdout": stdout,
+        "stderr": stderr,
+    }
+    (result_dir / "offline-recheck-result.json").write_text(
+        json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+    )
+    return payload

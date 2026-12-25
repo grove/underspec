@@ -24,6 +24,7 @@ from eval.stage2.prereg import (
     verify_heldout_pack,
 )
 from eval.stage2.runner import (
+    _run_offline_recheck,
     build_copilot_command,
     prepare_trial_workspace,
     trial_for,
@@ -567,6 +568,74 @@ def test_stage2_runner_isolates_grader_material_and_pins_participant_runtime(
     prompt = command[command.index("-p") + 1]
     assert "Do not inspect parent directories, hidden grader materials, the network" in prompt
     assert "spontaneous selection" in prompt
+
+
+def test_stage2_a4_seeds_v1_artifacts_and_runs_zero_llm_recheck(tmp_path: Path) -> None:
+    manifest = validate_manifest(_valid_manifest_raw())
+    task = manifest.tasks[0]
+    pack_root = tmp_path / "private-pack"
+    spec_v1 = pack_root / task.v1_path
+    spec_v1.parent.mkdir(parents=True)
+    spec_v1.write_text("# Public v1\n", encoding="utf-8")
+    spec_v2 = pack_root / task.v2_path
+    spec_v2.write_text("# Public v2\n", encoding="utf-8")
+    skill = tmp_path / "SKILL.md"
+    skill.write_text("# methodology\n", encoding="utf-8")
+    prior = tmp_path / "prior-a3"
+    (prior / ".underspec" / task.task_id).mkdir(parents=True)
+    (prior / ".underspec" / task.task_id / "baseline.json").write_text(
+        '{"baseline":true}\n', encoding="utf-8"
+    )
+    (prior / "decision-notes.md").write_text("prior decision notes\n", encoding="utf-8")
+
+    for arm in ("A4-Baseline", "A4-Underspec"):
+        workspace = prepare_trial_workspace(
+            pack_root,
+            tmp_path / "runs",
+            task,
+            manifest.budgets["A3"],
+            arm=arm,
+            trial_index=0,
+            phase="v2",
+            skill_path=skill,
+            prior_workspace=prior,
+        )
+        assert (workspace / "PRIOR-V1").is_dir()
+        if arm == "A4-Baseline":
+            assert (workspace / "PRIOR-V1" / "notes" / "decision-notes.md").is_file()
+        else:
+            assert (workspace / "PRIOR-V1" / ".underspec").is_dir()
+        assert (
+            subprocess.run(
+                ["git", "rev-list", "--count", "HEAD"],
+                cwd=workspace,
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.strip()
+            == "1"
+        )
+
+    recheck_workspace = tmp_path / "recheck-workspace"
+    a4_dir = recheck_workspace / ".underspec" / "a4"
+    a4_dir.mkdir(parents=True)
+    (a4_dir / "baseline.json").write_text("{}\n", encoding="utf-8")
+    (a4_dir / "revised.json").write_text("{}\n", encoding="utf-8")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    underspec = bin_dir / "underspec"
+    underspec.write_text("#!/bin/sh\nprintf '{\"ok\":true}\\n'\n", encoding="utf-8")
+    underspec.chmod(0o755)
+    result = _run_offline_recheck(
+        recheck_workspace,
+        tmp_path / "result",
+        underspec_bin_dir=bin_dir,
+        max_wall_seconds=30.0,
+    )
+    assert result["attempted"]
+    assert result["zero_llm_calls"]
+    assert result["return_code"] == 0
+    assert result["command"][0] == str(underspec)
 
 
 def test_blinded_cards_preserve_normalized_authority_facts_only() -> None:
