@@ -6,7 +6,26 @@ The project must demonstrate two things separately: (1) trustworthy, replayable 
 
 This protocol **supersedes PR #1's monolithic single-run 40-case U6 pilot** (`+3` net historical decisions recovered on `N = 20`), which was shown to be statistically underpowered (exact two-sided McNemar `p = 0.250–0.375`, ~15% false-positive rate under 30% null discordance, `< 19%` power for a true `+15 pp` gain; see [#5](https://github.com/grove/underspec/issues/5)). Meanwhile, the [baseline raw-Z3 stress test](https://github.com/grove/underspec/issues/8) demonstrated that a structured-prompt agent with raw Z3 is much stronger than initially assumed on pre-decomposed specs (8/8 verdict classes, 8/8 weak-fix traps), while exposing ~93.4 KB of repeated boilerplate, non-minimal `unsat_core()` footguns, single-model overlap undercounting, global `EnumSort` collisions, and zero native multi-reading/provenance layer.
 
-The experiment is explicitly designed to **falsify** the standalone product hypothesis if evidence warrants it. There are no evaluation results yet.
+The experiment is explicitly designed to **falsify** the standalone product hypothesis if evidence warrants it.
+
+## Observed Stage 1 and Stage 2 status
+
+Stage 1 completed with `parity_efficiency_win`: the A2 CLI arm matched deterministic
+reliability while materially reducing authoring, wall-clock, and post-model cost.
+That result supports the engine-efficiency mechanism, not the broad engineering-outcome
+claim.
+
+Stage 2 ran under `eval-prereg-v1` and **did not pass**. A3 matched A1 at 11.11%
+paired task-mean recovery (`A3 - A1 = 0.0 pp`) and the hard integrity gates failed:
+per-trial replay mismatches, one false full-spec clean claim, five authority leakages,
+zero fresh promotion of 314 consequential claims, and 0% A4 zero-LLM recheck coverage.
+Raw reviewer kappa was 0.042; all outcome-affecting disagreements were adjudicated,
+and disagreement remains a protocol limitation. The locked result requires
+`hard_integrity_gate_failed`; no Stage 3 GO or product-success claim follows from it.
+
+Stage 3 work is therefore preparation only. A powered Stage 3 run is blocked until
+the representation, promotion, operation-selection, grading-reliability, and
+persistence failures are addressed through a new preregistered hypothesis.
 
 ## 1. Three-stage gated falsification funnel
 
@@ -14,7 +33,7 @@ The experiment is explicitly designed to **falsify** the standalone product hypo
 | --- | --- | --- | --- |
 | **Stage 1 — Automated Engine & Replay Gate** | 12–16 frozen **Formal Models** (synthetic multi-rule scaling families + corpus-shaped cases including negative controls and `v1 -> v2` weak-fix revisions) | `K = 3–5` trials per arm (`A2-RawZ3` vs. `A2-CLI`, plus `A4` replay); **0 human grading**, 100% deterministic code graders | Isolate pure engine, schema-contract, totality, MUS, multi-reading, and replay value before incurring human review cost. |
 | **Stage 2 — Lean End-to-End Falsification Pilot** | 12–16 held-out, git-scrubbed, **un-decomposed** prose **Specifications** (8–10 underspecified + 4–6 negative controls: explicit rule, intentional freedom, inconsistent rules, insufficient evidence), each paired with a `v1 -> v2` revision | `K = 3` independent trials per task across `A0`, `A1`, `A3`, and `A4`; deterministic checks + blinded two-reviewer grading (reporting Cohen's `κ`) | Measure end-to-end value on realistic messy prose, translation faithfulness, **Model Trust Gate**, and offline revision persistence. |
-| **Stage 3 — Confirmatory Study (post-MVP, out of scope)** | Powered a priori from Stage 2's empirical variance across `>= 2` frontier model families (typically `N = 30–50` positive + `20–30` controls, cluster-adjusted SEs) | Preregistered separately after Stage 2 passes | Confirm generalizability only if Stage 2 justifies standalone investment. |
+| **Stage 3 — Confirmatory Study (preparation only)** | Powered a priori from Stage 2's empirical variance across `>= 2` frontier model families (typically `N = 30–50` positive + `20–30` controls, cluster-adjusted SEs) | Preregistered separately; execution remains blocked after Stage 2 hard-gate failure | Confirm generalizability only after a future preregistered gate passes. |
 
 The existing 8-case [adversarial benchmark corpus](../benchmarks/corpus/README.md) (`benchmarks/corpus/specs/`) and [worked example](../examples/resume.md) are **development and decision testbeds only** — never held-out Stage 2 evaluation splits.
 
@@ -91,4 +110,7 @@ Before running Stage 1, the engine itself must pass deterministic offline verifi
 - fail-closed `replay` (digest mismatch, forged totals, nonexistent enum/event),
 - `recheck` weak-fix traps (e.g., checkpoint-7-only fix catching checkpoint-8, `02` archived cursor, `03` order-only fix) and `decisions.json` prose-drift invalidation (`line_shifted` vs. `text_changed` vs. `unindexed_file_change`).
 
-Only after Stage 1 and Stage 2 justify standalone value should we publish to public PyPI, run Stage 3, or evaluate post-MVP stateful/temporal backends (Alloy, Apalache, TLC, TLA+ self-composition) or MCP servers.
+The current Stage 2 result does not justify a powered Stage 3 run or a broad product
+claim. Work on Stage 3 now is limited to harness/readiness preparation; running a
+confirmatory study would require a new preregistered hypothesis and fresh integrity
+gates. Post-MVP stateful/temporal backends and hosted delivery remain out of scope.

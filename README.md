@@ -33,7 +33,7 @@ Underspec is a **local CLI + compact Agent Skill (`SKILL.md`)** backed by a thin
 | Shipped focused capabilities | `inspect`, `refute`, `compare` | Bounded, reversible evidence within an explicit Exploratory Probe scope, or explicitly mixed/Contract comparisons |
 | Shipped evidence utilities | `lookup`, `fixture` | Fresh pointer discovery and portable, replay-derived scenarios; neither creates Contract authority |
 
-The broader claim that the companion improves end-to-end engineering outcomes remains a settled direction, not shipped evidence; Stage 3 must test it.
+The broader claim that the companion improves end-to-end engineering outcomes remains unproven. The preregistered Stage 2 pilot did not pass its discovery or hard-integrity gates; Stage 3 is currently preparation-only.
 <!-- shipped-status:end -->
 
 Route by the intended claim, not by whether an Underspec file already exists. Use an **Exploratory Probe** for a bounded hypothesis test, the **Ratified Contract** workflow for Specification faithfulness or durable status, and ordinary tools only as explicitly labeled **ad-hoc** fallback when the supported operations cannot express the question.
