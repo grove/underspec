@@ -10,10 +10,13 @@ from pathlib import Path
 from typing import Any
 
 from underspec import MODEL_SCHEMA_VERSION, RESULT_SCHEMA_VERSION, __version__
+from underspec.analysis import load_decision_pins, parse_reading_flags, run_check
 from underspec.drift import check_prose_drift
 from underspec.errors import Diagnostic, UnderspecError
 from underspec.evaluate import load_witness_file, replay_witness
+from underspec.evidence import build_check_summary, write_evidence_bundle
 from underspec.model import load_model_file
+from underspec.solver import SolverConfig
 
 EXIT_OK = 0
 EXIT_INTERNAL_ERROR = 1
@@ -189,6 +192,52 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Replay witnesses even if model_ast_digest differs (emits digest_match: false).",
     )
+
+    check_p = subparsers.add_parser(
+        "check",
+        help="Run verification primitives 1-5 on a Formal Model via Z3/SMT-LIB 2.",
+    )
+    check_p.add_argument("model", help="Path to underspec.model/v1 JSON file.")
+    check_p.add_argument(
+        "--decisions",
+        help="Optional underspec.decisions/v1 JSON file (applies pinned_readings).",
+    )
+    check_p.add_argument(
+        "--reading",
+        action="append",
+        default=[],
+        help="Pin a competing reading as <group>=<reading> (repeatable).",
+    )
+    check_p.add_argument("--out", help="Directory to write evidence bundle artifacts.")
+    check_p.add_argument(
+        "--timeout-ms", type=int, default=10_000, help="Per-query solver timeout (ms)."
+    )
+    check_p.add_argument(
+        "--max-seconds", type=float, default=60.0, help="Per-command wall-clock cap (s)."
+    )
+    check_p.add_argument(
+        "--max-profiles", type=int, default=16, help="Max unpinned competing-reading profiles."
+    )
+    check_p.add_argument(
+        "--max-witnesses",
+        type=int,
+        default=50,
+        help="Max enumerated witnesses per finding group.",
+    )
+    check_p.add_argument(
+        "--cross-check",
+        choices=["cvc5"],
+        help="Optional secondary UNSAT cross-check solver binary.",
+    )
+    check_p.add_argument("--cvc5-bin", help="Explicit path to external cvc5 binary.")
+    check_p.add_argument(
+        "--keep-smt", action="store_true", help="Write emitted .smt2 files under <out>/smt/."
+    )
+    check_p.add_argument(
+        "--skip-source-check",
+        action="store_true",
+        help="Skip offline source_file prose-drift check (forces clean_scope: model_only).",
+    )
     return parser
 
 
@@ -251,6 +300,38 @@ def _cmd_replay(args: argparse.Namespace) -> int:
     return exit_code
 
 
+def _cmd_check(args: argparse.Namespace) -> int:
+    model_path = Path(args.model)
+    model = load_model_file(model_path)
+    decision_pins = load_decision_pins(Path(args.decisions) if args.decisions else None)
+    cli_pins = parse_reading_flags(args.reading)
+    out_dir = Path(args.out) if args.out else None
+    config = SolverConfig(
+        timeout_ms=args.timeout_ms,
+        max_seconds=args.max_seconds,
+        max_profiles=args.max_profiles,
+        max_witnesses_per_group=args.max_witnesses,
+        cross_check=args.cross_check,
+        cvc5_bin=args.cvc5_bin,
+        keep_smt=args.keep_smt,
+    )
+    result = run_check(
+        model,
+        config=config,
+        cli_pins=cli_pins,
+        decision_pins=decision_pins,
+        skip_source_check=args.skip_source_check,
+        model_dir=model_path.parent,
+        out_dir=out_dir,
+    )
+    if out_dir is not None:
+        summary = write_evidence_bundle(result, out_dir)
+    else:
+        summary = build_check_summary(result)
+    _emit_json(summary)
+    return result.exit_code
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     try:
@@ -269,8 +350,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
         return EXIT_OK
 
-    if args.command in {"validate", "replay"}:
-        handler = _cmd_validate if args.command == "validate" else _cmd_replay
+    if args.command in {"validate", "replay", "check"}:
+        handlers = {"validate": _cmd_validate, "replay": _cmd_replay, "check": _cmd_check}
+        handler = handlers[args.command]
         try:
             return handler(args)
         except UnderspecError as exc:
