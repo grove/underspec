@@ -35,3 +35,15 @@ _Avoid_: Example (when referring to unverified prose illustrations), model dump
 **Divergence**:
 A case where the same declared input admits two behaviors under a **Formal Model** that an **Observer** can distinguish.
 _Avoid_: Non-determinism (when intentional implementation freedom is unseparated), conflict (which refers to unsatisfiable clauses)
+
+**Observation Equivalence**:
+Two behaviors for the same input that map to the same outcome under a given **Observer**'s projection, and are therefore indistinguishable to that consumer.
+_Avoid_: Equality (when ignoring consumer-irrelevant fields), tolerance
+
+**Permitted Variation**:
+An explicitly declared, owner-approved allowance for a **Formal Model** to admit multiple behaviors within a defined scope without treating them as consequential ambiguity.
+_Avoid_: Suppression, ignored bug, **Competing Reading**
+
+**Consumer Assumption**:
+A named guarantee that a caller or consumer expects a **Specification** to enforce over inputs and behaviors, checked for entailment under the **Formal Model**.
+_Avoid_: Invariant (when unverified caller expectation), assertion
