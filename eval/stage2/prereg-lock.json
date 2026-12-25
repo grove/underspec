@@ -5,10 +5,10 @@
     "eval/stage2/README.md": "sha256:45cf5cee6300c395097cdf2fa15673bc22115556fbe2ea8661056382e5178de9",
     "eval/stage2/blind.py": "sha256:58a4064b05fca61510f1396e10f42d28946ed71ac6811c58f335c133369a7175",
     "eval/stage2/compliance.py": "sha256:b07cde02c0085e7c3d62672163f01deb8607bca5ca921712f8d7bda9be22b7fe",
-    "eval/stage2/manifest.json": "sha256:87fa52e83b63425ac2e130664291eb7d5a4ebe3f4f23642638cdf1de16645463",
+    "eval/stage2/manifest.json": "sha256:15ecacda6b2b8e59690a4bd4da4603b751b963559755e748f489f846d359c4f2",
     "eval/stage2/manifest.py": "sha256:f42e12c989ec6b9c854ad73e463b3a3361f227435cecbbe3606412cdc6cef642",
-    "eval/stage2/prereg.py": "sha256:0cf0f30bb3db033bc7357a8ea9b886ba9f495010ec945964ac21fef4b201b29b",
-    "eval/stage2/runner.py": "sha256:0d42e2213d2eb66ed4b8af9f60d7e34e545b3c5a8a31587a11969e494db60834",
+    "eval/stage2/prereg.py": "sha256:9c5476325901298fa8d1d100abccee6cea97881c5f626c1256745c6a3ac12b6a",
+    "eval/stage2/runner.py": "sha256:452502a2a7ebf714addceb1e001e3bd0118927afbd1535d7141de2702c3dbaa9",
     "eval/stage2/stats.py": "sha256:47d33ce0be802f53f412ea9b3ac57498c1b4c93b6d1b3020f5add2bc9e236bac",
     "eval/stage2/workspace.py": "sha256:61133ebfdbc61824d78d232ba6132232622d097987a265d68d3bc0e819bb7140",
     "pyproject.toml": "sha256:75c1835a20ae4679d0544d5118388306719df1df4f9984af95ea9f674b182790",
@@ -27,8 +27,8 @@
   "heldout": {
     "entry_count": 42,
     "inventory_sha256": "a77647aade91cbdbf1306cbe02ed26315d1e0f909bc92ea602429a9a4b233fa7",
-    "manifest_sha256": "87fa52e83b63425ac2e130664291eb7d5a4ebe3f4f23642638cdf1de16645463",
-    "quality_review_sha256": "00fe7ac0e2b3bb39cad4d6212f5655ae76936f126570b8f25c168548928aeb51"
+    "manifest_sha256": "15ecacda6b2b8e59690a4bd4da4603b751b963559755e748f489f846d359c4f2",
+    "quality_review_sha256": "c5eba7b5a675eb24084d07b9235998aef80d7532248de7894a067b6f9b1079f5"
   },
   "manifest": {
     "budgets": {
@@ -46,7 +46,7 @@
       }
     },
     "cli_tag": "985f087602838c2d4a7c69ca03de87697352ce64",
-    "copilot_cli_version": "1.0.122",
+    "copilot_cli_version": "1.0.115",
     "lock_tag": "eval-prereg-v1",
     "primary_model_id": "claude-opus-5.6",
     "python_version": "3.13.14",

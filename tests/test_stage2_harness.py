@@ -562,7 +562,10 @@ def test_stage2_runner_isolates_grader_material_and_pins_participant_runtime(
     assert (workspace / "SPEC-V1.md").is_file()
     assert (workspace / "SKILL.md").is_file()
     assert command[command.index("--model") + 1] == "claude-opus-5.6"
+    assert "--blind" not in command
     assert "--disable-builtin-mcps" in command
+    assert command[command.index("--disable-mcp-server") + 1] == "openwiki"
+    assert "web_fetch" in command[command.index("--excluded-tools") + 1 :]
     assert "--no-custom-instructions" in command
     assert "/grader" not in " ".join(command)
     prompt = command[command.index("-p") + 1]

@@ -60,7 +60,7 @@ _LOCKED_RUNTIME = {
     "cli_tag": "985f087602838c2d4a7c69ca03de87697352ce64",
     "underspec_version": "0.1.0",
     "primary_model_id": "claude-opus-5.6",
-    "copilot_cli_version": "1.0.122",
+    "copilot_cli_version": "1.0.115",
     "python_version": "3.13.14",
     "z3_version": "5.5.0",
     "runtime_profile": "production-default",
