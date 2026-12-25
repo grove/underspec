@@ -1609,14 +1609,22 @@ def run_recheck(
                 )
             )
 
-        # Query B: Introduced behaviors (∃x, b: D_old(x) ∧ S_new(x, b) ∧ ¬S_old(x, b)).
-        # Only run when both sides have pinned all competing readings (single profile comparison).
+        # Query B: Introduced behaviors on the retained domain
+        # (∃x, b: D_old(x) ∧ D_new(x) ∧ S_new(x, b) ∧ ¬S_old(x, b)).
+        # Dropped inputs are reported separately by Query A (`recheck_domain_shrunk`).
         base_unpinned = any(g.id not in b_pins for g in baseline.competing_readings)
         rev_unpinned = any(g.id not in r_pins for g in revised.competing_readings)
         if not base_unpinned and not rev_unpinned:
             narrow_smt = ctx.build_script(
                 const_decls=[("x", ctx.x_sort), ("b", ctx.b_sort)],
-                assertions=[*x_invs, *b_invs, d_old_conj, s_new_conj, f"(not {s_old_conj})"],
+                assertions=[
+                    *x_invs,
+                    *b_invs,
+                    d_old_conj,
+                    d_new_conj,
+                    s_new_conj,
+                    f"(not {s_old_conj})",
+                ],
             )
             narrow_res = session.check_smt("recheck_narrowing", narrow_smt)
             if narrow_res.status == "unknown":
