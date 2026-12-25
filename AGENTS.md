@@ -47,3 +47,13 @@ Read only what applies to the task, in this precedence order:
 ## Provenance
 
 This guide incorporates selective practices from [Adaptive Agentic Software Engineering (AASE)](https://github.com/grove/adaptive-agentic-software-engineering) reviewed at commit `26bd54d3d47a44ab126f9d751a178538460f6d5a` (2026-12-16). It is a reference record only; this project does not depend on AASE.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues for `grove/underspec`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context domain docs: root `GLOSSARY.md` plus `docs/adr/`. See `docs/agents/domain.md`.
