@@ -63,3 +63,19 @@ _Avoid_: Completion percentage, coverage score
 **Splitting Witness**:
 A concrete input and behavior pair accepted by one **Competing Reading** and rejected by another, used to distinguish interpretive forks from single-model **Divergence**.
 _Avoid_: Counterexample (when comparing two readings rather than violating one model)
+
+**Model Trust Gate**:
+The human-owner review checkpoint that verifies a **Formal Model**'s faithfulness to its **Specification** via coverage, clause provenance, deterministic constraint renderings, sanity **Witnesses**, and conflict cores before any verdict is treated as owner-reviewed.
+_Avoid_: Approval stamp, sign-off (when bypassing review artifacts)
+
+**Decision Record**:
+An owner-approved governance entry linking a finding, **Splitting Witness**, **Modeling Assumption**, or **Model Trust Gate** review to an explicit disposition and rationale, kept separate from the **Formal Model**.
+_Avoid_: Suppression comment, inline note
+
+**Baseline**:
+The last owner-approved **Formal Model** snapshot against which a revised **Formal Model** is compared to verify closed findings and prevent regressions.
+_Avoid_: Previous commit, draft
+
+**Regression Witness**:
+A curated, persistent **Witness** paired with an expected verdict and retained to catch behavioral regressions offline across revisions.
+_Avoid_: Golden dump, snapshot log
