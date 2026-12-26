@@ -195,10 +195,53 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+_PROBE_EXAMPLE = r"""Can every order fit in one box? Try this Exploratory Probe in sh.
+The first line of output gives the scratch directory.
+(
+set -eu
+work=$(mktemp -d "${TMPDIR:-/tmp}/underspec.XXXXXXXX") || exit 1
+cd "$work" || exit 1
+pwd
+mkdir -p .underspec/probes
+probe=.underspec/probes/box.json
+out=.underspec/out/box
+rule='Orders have 1 to 5 items. A box fits up to 4 items.'
+printf '%s' "$rule" > rule.txt
+hash=$(shasum -a 256 rule.txt | cut -d' ' -f1)
+cat > "$probe" <<EOF
+{
+  "schema_version":"underspec.probe/v1", "id":"box", "title":"Box capacity",
+  "inputs":{"items":{"type":"int","min":1,"max":5}},
+  "behavior":{"fits":{"type":"bool"}},
+  "assertions":[{"id":"capacity","scope":"One box",
+    "expr":"b.fits == (x.items <= 4)",
+    "origins":[{"kind":"source_clause","id":"limit","file":"../../rule.txt",
+      "line_start":1,"line_end":1,"text":"$rule","sha256":"sha256:$hash"}]},
+    {"id":"always","scope":"Orders of 1 to 5 items","expr":"b.fits",
+     "origins":[{"kind":"agent_hypothesis","id":"guess",
+       "text":"Every order fits in one box."}]}]
+}
+EOF
+underspec refute "$probe" --assertion always --out "$out" || test "$?" -eq 10
+underspec replay "$probe" "$out"/witnesses/*.json
+)
+Here refute exits 10 at 5 items. Replay each Witness independently against the
+model before relying on it. Keep competing readings separate for the owner.
+Use direct tests when they settle the question.
+
+Retention is optional. Omit --out for a summary without a saved bundle.
+Run underspec lookup --model-id box in the scratch directory to see fresh hits.
+Keep reusable Probes in .underspec/probes/ with sources cited by relative path.
+Lookup skips Probes in .underspec/out/ alone. Ignored output may need rebuilding
+after checkout. Fresh means recorded dependencies match. Check applicability
+separately. Neither freshness nor replay grants owner approval."""
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="underspec",
         description="Agent-native specification verification tool.",
+        epilog="For a runnable Exploratory Probe example, see underspec refute --help.",
     )
     parser.add_argument(
         "--version",
@@ -222,7 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
         "replay",
         help="Independently replay standalone witness JSON records outside Z3.",
     )
-    replay_p.add_argument("model", help="Path to underspec.model/v1 JSON file.")
+    replay_p.add_argument("model", help="Path to underspec.probe/v1 or underspec.model/v1 JSON.")
     replay_p.add_argument(
         "witnesses",
         nargs="+",
@@ -240,9 +283,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     inspect_p = subparsers.add_parser(
         "inspect",
-        help="Run one focused inspection on an Exploratory Probe.",
+        help="Inspect Probe totality or find conflicts in a Probe or Formal Model.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_PROBE_EXAMPLE,
     )
-    inspect_p.add_argument("target", help="Path to an underspec.probe/v1 JSON file.")
+    inspect_p.add_argument(
+        "target", help="Probe JSON for totality or mus, or Formal Model JSON for mus."
+    )
     inspect_p.add_argument(
         "query",
         choices=["totality", "mus"],
@@ -335,6 +382,8 @@ def build_parser() -> argparse.ArgumentParser:
     refute_p = subparsers.add_parser(
         "refute",
         help="Refute one named assertion in an Exploratory Probe.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_PROBE_EXAMPLE,
     )
     refute_p.add_argument("target", help="Path to an underspec.probe/v1 JSON file.")
     refute_p.add_argument(
@@ -361,10 +410,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     compare_p = subparsers.add_parser(
         "compare",
-        help="Compare two explicitly pinned Ratified Contracts.",
+        help="Compare compatible Probes, pinned Ratified Contracts or mixed pairs.",
+        description=(
+            "Compare compatible Probes, pinned Ratified Contracts or mixed pairs.\n"
+            "Each Contract needs its approved decisions file and any reading pins."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_PROBE_EXAMPLE,
     )
-    compare_p.add_argument("left", help="Path to the left underspec.model/v1 JSON file.")
-    compare_p.add_argument("right", help="Path to the right underspec.model/v1 JSON file.")
+    compare_p.add_argument(
+        "left", help="Path to the left underspec.probe/v1 or underspec.model/v1."
+    )
+    compare_p.add_argument(
+        "right", help="Path to the right underspec.probe/v1 or underspec.model/v1."
+    )
     compare_p.add_argument(
         "--left-decisions",
         help="Left underspec.decisions/v1 authority file (required for Contract targets).",
