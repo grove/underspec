@@ -104,8 +104,6 @@ Canonical artifacts are `underspec.model/v1`, `underspec.probe/v1`, `underspec.d
 | Attempted in-place promotion | “Materialize a fresh Formal Model and recompute; the Probe is an audit link only.” | “promoted by changing mode,” “verified by inherited Probe result,” or owner self-approval |
 <!-- claim-wording:end -->
 
-A fresh Cache Record covers its recorded dependencies only. Check current applicability separately. `lookup --include-stale` exposes historical leads. Relink moved Probe citations and recompute changed or incomplete work. Keep the summary, bundle and exact Witness files together for Fixture export. Portable validation can succeed after prose drift.
-
 For `UNKNOWN`, report the incomplete reason and declared scope, then stop or narrow explicitly. For `lookup`, report “no fresh match” rather than “no decision exists.” For `fixture`, preserve every subject and exact lineage; do not select a normative implementation. `inspect mus` and witnessless results do not yield concrete test Fixtures.
 
 ## Two-Checkpoint Owner Loop

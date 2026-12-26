@@ -697,7 +697,7 @@ def validate_operation(
             ):
                 reasons.append(f"contract_scope_mismatch:{current.id}")
             if isinstance(current, Probe):
-                if operation.get("name") == "inspect":
+                if operation.get("name") == "inspect" or "origin_classes" in entry:
                     classes = sorted(
                         {
                             o.kind
@@ -1356,6 +1356,10 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
         ):
             reasons.append("operation_authority_mismatch")
         if name == "compare":
+            if raw.get("reading_profile") != {}:
+                reasons.append("comparison_reading_profile_mismatch")
+            if "solver_policy" not in raw or (artifact == "bundle" and "solver_params" not in raw):
+                reasons.append("solver_bounds_mismatch")
             if set(operation) != {
                 "name",
                 "query",
@@ -1380,10 +1384,9 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
             "id" in operation and operation["id"] != name
         ):
             reasons.append("operation_identity_mismatch")
-        if (
-            raw.get("solver_params") is not None
-            and raw.get("solver_policy", raw["solver_params"]) != raw["solver_params"]
-        ):
+        if "solver_params" in raw and canonical_json(
+            raw.get("solver_policy", raw["solver_params"])
+        ) != canonical_json(raw["solver_params"]):
             reasons.append("solver_bounds_mismatch")
         if any(sub.get("mode") == "probe" for sub in subjects) and (
             raw.get("full_spec_clean_eligible")

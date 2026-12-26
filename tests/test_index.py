@@ -841,6 +841,8 @@ def test_comparison_v1_reuse_and_copied_digest(
         ("map", "witness_index_mismatch"),
         ("paths", "witness_identity_mismatch"),
         ("policy", "solver_bounds_mismatch"),
+        ("removed_policy", "solver_bounds_mismatch"),
+        ("profile", "comparison_reading_profile_mismatch"),
         ("version", "solver_version"),
         ("subject", "subject_digest_changed"),
         ("authority", "authority_mismatch"),
@@ -878,6 +880,10 @@ def test_comparison_chain_tampering(tmp_path: Path, edit: str, reason: str) -> N
         data.pop("witness_files")
     elif edit == "paths":
         files[first], files[second] = files[second], files[first]
+    elif edit == "profile":
+        data["reading_profile"] = {"G": "other"}
+    elif edit == "removed_policy":
+        data.pop("solver_params")
     elif edit == "policy":
         data["solver_params"]["timeout_ms"] += 1
     elif edit == "version":
@@ -992,6 +998,7 @@ def test_real_refutation_fixture_and_anchor(tmp_path: Path, nested: bool) -> Non
         ("missing", "bundle_missing"),
         ("map", "witness_index"),
         ("foreign", "subject_digest_changed"),
+        ("origin", "origin_classes_mismatch"),
         ("duplicate", "subject_ambiguous"),
         ("alias", "operation_identity"),
         ("observer", "probe_binding"),
@@ -1058,6 +1065,8 @@ def test_refutation_fixture_chain_rejects_tampering(tmp_path: Path, edit: str, r
                 data["findings"][0].update(permitted=True, permitted_by=["owner"])
             elif edit == "summary" and path != bundle:
                 data["bundle_path"] = ".underspec/out/other"
+            elif edit == "origin":
+                data["subjects"][0]["origin_classes"] = ["source_clause"]
             elif edit == "foreign":
                 data["subjects"][0]["digest"] = "wrong"
             _write_json(path, data)

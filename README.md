@@ -40,6 +40,12 @@ Route by the intended claim, not by whether an Underspec file already exists. Us
 
 A consequential Probe never becomes a Ratified Contract by changing a mode flag or editing it in place. Materialize a fresh Formal Model, complete the clause inventory and Coverage Ledger, separate Obligations from Modeling Assumptions, regenerate candidate and sanity Witnesses, then rerun `validate`, `check`, and independent `replay` before Model Trust Gate review and owner approval. The Probe is retained only as an audit link; it contributes no inherited result or approval.
 
+### Reusing evidence after a change
+
+A fresh Cache Record covers its recorded dependencies. Check that the current task still has the same requirements, scope and assumptions. Use `underspec lookup --include-stale` for historical leads and the reason a record was withheld. A moved Probe citation needs relinking and recomputation. A timeout remains incomplete.
+
+For focused operations, keep the summary, bundle and exact Witness files together. Use project-relative paths when saving evidence for another checkout. `fixture export` checks this lineage against current dependencies. `fixture validate` can still replay a portable scenario against its exact subjects after the cited prose changes. Only the owner can settle disputed behavior.
+
 ## Why not just use a coding agent?
 
 A coding agent can review a specification, suggest edge cases, ask clarification questions and even write its own verification program. Those abilities alone do not justify Underspec.
