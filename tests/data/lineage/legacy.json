@@ -1,0 +1,607 @@
+{
+  "bundle.json": {
+    "schema_version": "underspec.bundle/v1",
+    "tool_version": "0.1.0",
+    "command": "compare",
+    "status": "findings",
+    "relation": "overlapping",
+    "exit_code": 10,
+    "model_id": null,
+    "model_ast_digest": null,
+    "source_clauses_digest": null,
+    "full_spec_clean_eligible": false,
+    "clean_scope": null,
+    "reading_profile": {},
+    "coverage_summary": {
+      "modeled": 0,
+      "competing_readings": 0,
+      "abstracted": 0,
+      "unmodeled_unsupported": 0,
+      "non_normative": 0
+    },
+    "incomplete_reasons": [],
+    "findings": [
+      {
+        "kind": "comparison_left_only",
+        "witness_ids": [
+          "compare_a8d514911483"
+        ]
+      },
+      {
+        "kind": "comparison_right_only",
+        "witness_ids": [
+          "compare_3e27b134a917"
+        ]
+      },
+      {
+        "kind": "comparison_overlap",
+        "witness_ids": [
+          "compare_9c3a54a93e11"
+        ]
+      }
+    ],
+    "errors": [],
+    "bundle_path": ".underspec/out/dispatch",
+    "operation": {
+      "name": "compare",
+      "query": "semantic_relation",
+      "claim": "overlapping_within_declared_probe_scope",
+      "relation": "overlapping",
+      "mode": "probe",
+      "authority": "mixed",
+      "pins_digest": "sha256:d5d5615244a81df74f65f4643695bfcd9f10d7a0d74825ad2fcf9686ed38a095",
+      "portable_witness": true
+    },
+    "subjects": [
+      {
+        "role": "left",
+        "schema_version": "underspec.probe/v1",
+        "id": "urgent",
+        "digest": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+        "reading_pin": {},
+        "observer_pin": "identity",
+        "mode": "probe",
+        "authority": "agent_authored",
+        "declared_scope": [
+          "One homogeneous batch, free 0..8, queued 0..12 and all flag pairs. Observe starts."
+        ],
+        "anchor": null
+      },
+      {
+        "role": "right",
+        "schema_version": "underspec.probe/v1",
+        "id": "retry",
+        "digest": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d",
+        "reading_pin": {},
+        "observer_pin": "identity",
+        "mode": "probe",
+        "authority": "agent_authored",
+        "declared_scope": [
+          "One homogeneous batch, free 0..8, queued 0..12 and all flag pairs. Observe starts."
+        ],
+        "anchor": null
+      }
+    ],
+    "solver_policy": {
+      "random_seed": 0,
+      "smt.random_seed": 0,
+      "sat.random_seed": 0,
+      "threads": 1,
+      "timeout_ms": 10000,
+      "max_seconds": 60.0,
+      "minimize_timeout_ms": 2000,
+      "max_profiles": 16,
+      "max_witnesses_per_group": 50,
+      "cross_check": null
+    },
+    "evidence": {
+      "z3_version": "5.5.0",
+      "cvc5_version": null,
+      "queries": [
+        {
+          "name": "compare_left_only",
+          "status": "sat",
+          "reason": null,
+          "cross_check_status": null,
+          "smt2": "(declare-datatype Rec_m_f9d37c23_296eca65 ((Rec_m_f9d37c23_296eca65_mk (Rec_m_f9d37c23_296eca65_f_free Int) (Rec_m_f9d37c23_296eca65_f_queued Int) (Rec_m_f9d37c23_296eca65_f_retry Bool) (Rec_m_f9d37c23_296eca65_f_urgent Bool))))\n(declare-datatype Rec_m_f9d37c23_7e82f8c5 ((Rec_m_f9d37c23_7e82f8c5_mk (Rec_m_f9d37c23_7e82f8c5_f_started Int))))\n(declare-const x Rec_m_f9d37c23_296eca65)\n(declare-const bl Rec_m_f9d37c23_7e82f8c5)\n(assert (and (and (<= 0 (Rec_m_f9d37c23_296eca65_f_free x)) (<= (Rec_m_f9d37c23_296eca65_f_free x) 8)) (and (<= 0 (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_296eca65_f_queued x) 12)) (and (and (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (ite (Rec_m_f9d37c23_296eca65_f_urgent x) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))) (or (or (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) 4) (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (Rec_m_f9d37c23_296eca65_f_queued x))) (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (ite (Rec_m_f9d37c23_296eca65_f_urgent x) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2)))))) (and (<= 0 (Rec_m_f9d37c23_7e82f8c5_f_started bl)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) 4)) (forall ((br Rec_m_f9d37c23_7e82f8c5)) (=> (and (<= 0 (Rec_m_f9d37c23_7e82f8c5_f_started br)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) 4)) (or (not (and (and (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) (ite (and (Rec_m_f9d37c23_296eca65_f_urgent x) (not (Rec_m_f9d37c23_296eca65_f_retry x))) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))) (or (or (= (Rec_m_f9d37c23_7e82f8c5_f_started br) 4) (= (Rec_m_f9d37c23_7e82f8c5_f_started br) (Rec_m_f9d37c23_296eca65_f_queued x))) (= (Rec_m_f9d37c23_7e82f8c5_f_started br) (ite (and (Rec_m_f9d37c23_296eca65_f_urgent x) (not (Rec_m_f9d37c23_296eca65_f_retry x))) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))))) (not (= bl br)))))))\n(check-sat)\n"
+        },
+        {
+          "name": "compare_right_only",
+          "status": "sat",
+          "reason": null,
+          "cross_check_status": null,
+          "smt2": "(declare-datatype Rec_m_f9d37c23_296eca65 ((Rec_m_f9d37c23_296eca65_mk (Rec_m_f9d37c23_296eca65_f_free Int) (Rec_m_f9d37c23_296eca65_f_queued Int) (Rec_m_f9d37c23_296eca65_f_retry Bool) (Rec_m_f9d37c23_296eca65_f_urgent Bool))))\n(declare-datatype Rec_m_f9d37c23_7e82f8c5 ((Rec_m_f9d37c23_7e82f8c5_mk (Rec_m_f9d37c23_7e82f8c5_f_started Int))))\n(declare-const x Rec_m_f9d37c23_296eca65)\n(declare-const br Rec_m_f9d37c23_7e82f8c5)\n(assert (and (and (<= 0 (Rec_m_f9d37c23_296eca65_f_free x)) (<= (Rec_m_f9d37c23_296eca65_f_free x) 8)) (and (<= 0 (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_296eca65_f_queued x) 12)) (and (and (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) (ite (and (Rec_m_f9d37c23_296eca65_f_urgent x) (not (Rec_m_f9d37c23_296eca65_f_retry x))) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))) (or (or (= (Rec_m_f9d37c23_7e82f8c5_f_started br) 4) (= (Rec_m_f9d37c23_7e82f8c5_f_started br) (Rec_m_f9d37c23_296eca65_f_queued x))) (= (Rec_m_f9d37c23_7e82f8c5_f_started br) (ite (and (Rec_m_f9d37c23_296eca65_f_urgent x) (not (Rec_m_f9d37c23_296eca65_f_retry x))) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2)))))) (and (<= 0 (Rec_m_f9d37c23_7e82f8c5_f_started br)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) 4)) (forall ((bl Rec_m_f9d37c23_7e82f8c5)) (=> (and (<= 0 (Rec_m_f9d37c23_7e82f8c5_f_started bl)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) 4)) (or (not (and (and (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (ite (Rec_m_f9d37c23_296eca65_f_urgent x) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))) (or (or (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) 4) (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (Rec_m_f9d37c23_296eca65_f_queued x))) (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (ite (Rec_m_f9d37c23_296eca65_f_urgent x) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))))) (not (= bl br)))))))\n(check-sat)\n"
+        },
+        {
+          "name": "compare_overlap",
+          "status": "sat",
+          "reason": null,
+          "cross_check_status": null,
+          "smt2": "(declare-datatype Rec_m_f9d37c23_296eca65 ((Rec_m_f9d37c23_296eca65_mk (Rec_m_f9d37c23_296eca65_f_free Int) (Rec_m_f9d37c23_296eca65_f_queued Int) (Rec_m_f9d37c23_296eca65_f_retry Bool) (Rec_m_f9d37c23_296eca65_f_urgent Bool))))\n(declare-datatype Rec_m_f9d37c23_7e82f8c5 ((Rec_m_f9d37c23_7e82f8c5_mk (Rec_m_f9d37c23_7e82f8c5_f_started Int))))\n(declare-const x Rec_m_f9d37c23_296eca65)\n(declare-const bl Rec_m_f9d37c23_7e82f8c5)\n(declare-const br Rec_m_f9d37c23_7e82f8c5)\n(assert (and (and (<= 0 (Rec_m_f9d37c23_296eca65_f_free x)) (<= (Rec_m_f9d37c23_296eca65_f_free x) 8)) (and (<= 0 (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_296eca65_f_queued x) 12)) (and (<= 0 (Rec_m_f9d37c23_7e82f8c5_f_started bl)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) 4)) (and (<= 0 (Rec_m_f9d37c23_7e82f8c5_f_started br)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) 4)) (and (and (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (ite (Rec_m_f9d37c23_296eca65_f_urgent x) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))) (or (or (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) 4) (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (Rec_m_f9d37c23_296eca65_f_queued x))) (= (Rec_m_f9d37c23_7e82f8c5_f_started bl) (ite (Rec_m_f9d37c23_296eca65_f_urgent x) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2)))))) (and (and (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) (Rec_m_f9d37c23_296eca65_f_queued x)) (<= (Rec_m_f9d37c23_7e82f8c5_f_started br) (ite (and (Rec_m_f9d37c23_296eca65_f_urgent x) (not (Rec_m_f9d37c23_296eca65_f_retry x))) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2))))) (or (or (= (Rec_m_f9d37c23_7e82f8c5_f_started br) 4) (= (Rec_m_f9d37c23_7e82f8c5_f_started br) (Rec_m_f9d37c23_296eca65_f_queued x))) (= (Rec_m_f9d37c23_7e82f8c5_f_started br) (ite (and (Rec_m_f9d37c23_296eca65_f_urgent x) (not (Rec_m_f9d37c23_296eca65_f_retry x))) (Rec_m_f9d37c23_296eca65_f_free x) (ite (< (Rec_m_f9d37c23_296eca65_f_free x) 2) 0 (- (Rec_m_f9d37c23_296eca65_f_free x) 2)))))) (= bl br)))\n(check-sat)\n"
+        }
+      ],
+      "witnesses": [
+        {
+          "schema_version": "underspec.witness/v1",
+          "subject_digests": {
+            "left": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+            "right": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d"
+          },
+          "reading_pins": {
+            "left": {},
+            "right": {}
+          },
+          "observer_pins": {
+            "left": "identity",
+            "right": "identity"
+          },
+          "operation_pin_digest": "sha256:8f08cf0e545c1737af5cd2316762f0d78cab23cf0f5f4df8386c233694604bc8",
+          "witness_id": "compare_a8d514911483",
+          "kind": "comparison_left_only",
+          "input": {
+            "free": 2,
+            "queued": 1,
+            "retry": true,
+            "urgent": true
+          },
+          "behavior": {
+            "started": 1
+          },
+          "observer_values": [
+            {
+              "started": 1
+            }
+          ],
+          "replay_plan": {
+            "engine": "pure-typed-ast",
+            "strategy": "finite-enumeration",
+            "source": "left",
+            "checks": [
+              {
+                "subject": "left",
+                "admitted": true
+              },
+              {
+                "subject": "right",
+                "observation_equivalent_counterpart": false
+              }
+            ]
+          },
+          "expected_verdict": "comparison_left_only"
+        },
+        {
+          "schema_version": "underspec.witness/v1",
+          "subject_digests": {
+            "left": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+            "right": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d"
+          },
+          "reading_pins": {
+            "left": {},
+            "right": {}
+          },
+          "observer_pins": {
+            "left": "identity",
+            "right": "identity"
+          },
+          "operation_pin_digest": "sha256:8f08cf0e545c1737af5cd2316762f0d78cab23cf0f5f4df8386c233694604bc8",
+          "witness_id": "compare_3e27b134a917",
+          "kind": "comparison_right_only",
+          "input": {
+            "free": 2,
+            "queued": 1,
+            "retry": true,
+            "urgent": true
+          },
+          "behavior": {
+            "started": 0
+          },
+          "observer_values": [
+            {
+              "started": 0
+            }
+          ],
+          "replay_plan": {
+            "engine": "pure-typed-ast",
+            "strategy": "finite-enumeration",
+            "source": "right",
+            "checks": [
+              {
+                "subject": "right",
+                "admitted": true
+              },
+              {
+                "subject": "left",
+                "observation_equivalent_counterpart": false
+              }
+            ]
+          },
+          "expected_verdict": "comparison_right_only"
+        },
+        {
+          "schema_version": "underspec.witness/v1",
+          "subject_digests": {
+            "left": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+            "right": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d"
+          },
+          "reading_pins": {
+            "left": {},
+            "right": {}
+          },
+          "observer_pins": {
+            "left": "identity",
+            "right": "identity"
+          },
+          "operation_pin_digest": "sha256:8f08cf0e545c1737af5cd2316762f0d78cab23cf0f5f4df8386c233694604bc8",
+          "witness_id": "compare_9c3a54a93e11",
+          "kind": "comparison_overlap",
+          "input": {
+            "free": 8,
+            "queued": 5,
+            "retry": true,
+            "urgent": true
+          },
+          "behavior": {
+            "started": 4
+          },
+          "observer_values": [
+            {
+              "started": 4
+            },
+            {
+              "started": 4
+            }
+          ],
+          "replay_plan": {
+            "engine": "pure-typed-ast",
+            "strategy": "concrete-pair",
+            "source": null,
+            "checks": [
+              {
+                "subject": "left",
+                "admitted": true
+              },
+              {
+                "subject": "right",
+                "admitted": true
+              },
+              {
+                "observations": "equal"
+              }
+            ]
+          },
+          "expected_verdict": "comparison_overlap",
+          "behavior_alt": {
+            "started": 4
+          }
+        }
+      ],
+      "replay_plans": [
+        {
+          "witness_id": "compare_a8d514911483",
+          "plan": {
+            "engine": "pure-typed-ast",
+            "strategy": "finite-enumeration",
+            "source": "left",
+            "checks": [
+              {
+                "subject": "left",
+                "admitted": true
+              },
+              {
+                "subject": "right",
+                "observation_equivalent_counterpart": false
+              }
+            ]
+          }
+        },
+        {
+          "witness_id": "compare_3e27b134a917",
+          "plan": {
+            "engine": "pure-typed-ast",
+            "strategy": "finite-enumeration",
+            "source": "right",
+            "checks": [
+              {
+                "subject": "right",
+                "admitted": true
+              },
+              {
+                "subject": "left",
+                "observation_equivalent_counterpart": false
+              }
+            ]
+          }
+        },
+        {
+          "witness_id": "compare_9c3a54a93e11",
+          "plan": {
+            "engine": "pure-typed-ast",
+            "strategy": "concrete-pair",
+            "source": null,
+            "checks": [
+              {
+                "subject": "left",
+                "admitted": true
+              },
+              {
+                "subject": "right",
+                "admitted": true
+              },
+              {
+                "observations": "equal"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "witness_files": {
+      "compare_a8d514911483": "witnesses/compare_a8d514911483.json",
+      "compare_3e27b134a917": "witnesses/compare_3e27b134a917.json",
+      "compare_9c3a54a93e11": "witnesses/compare_9c3a54a93e11.json"
+    },
+    "z3_version": "5.5.0",
+    "cvc5_version": null,
+    "solver_params": {
+      "random_seed": 0,
+      "smt.random_seed": 0,
+      "sat.random_seed": 0,
+      "threads": 1,
+      "timeout_ms": 10000,
+      "max_seconds": 60.0,
+      "minimize_timeout_ms": 2000,
+      "max_profiles": 16,
+      "max_witnesses_per_group": 50,
+      "cross_check": null
+    }
+  },
+  "summary.json": {
+    "schema_version": "underspec.result/v1",
+    "tool_version": "0.1.0",
+    "command": "compare",
+    "status": "findings",
+    "relation": "overlapping",
+    "exit_code": 10,
+    "model_id": null,
+    "model_ast_digest": null,
+    "source_clauses_digest": null,
+    "full_spec_clean_eligible": false,
+    "clean_scope": null,
+    "reading_profile": {},
+    "coverage_summary": {
+      "modeled": 0,
+      "competing_readings": 0,
+      "abstracted": 0,
+      "unmodeled_unsupported": 0,
+      "non_normative": 0
+    },
+    "incomplete_reasons": [],
+    "findings": [
+      {
+        "kind": "comparison_left_only",
+        "witness_ids": [
+          "compare_a8d514911483"
+        ]
+      },
+      {
+        "kind": "comparison_right_only",
+        "witness_ids": [
+          "compare_3e27b134a917"
+        ]
+      },
+      {
+        "kind": "comparison_overlap",
+        "witness_ids": [
+          "compare_9c3a54a93e11"
+        ]
+      }
+    ],
+    "errors": [],
+    "bundle_path": ".underspec/out/dispatch",
+    "operation": {
+      "name": "compare",
+      "query": "semantic_relation",
+      "claim": "overlapping_within_declared_probe_scope",
+      "relation": "overlapping",
+      "mode": "probe",
+      "authority": "mixed",
+      "pins_digest": "sha256:d5d5615244a81df74f65f4643695bfcd9f10d7a0d74825ad2fcf9686ed38a095",
+      "portable_witness": true
+    },
+    "subjects": [
+      {
+        "role": "left",
+        "schema_version": "underspec.probe/v1",
+        "id": "urgent",
+        "digest": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+        "reading_pin": {},
+        "observer_pin": "identity",
+        "mode": "probe",
+        "authority": "agent_authored",
+        "declared_scope": [
+          "One homogeneous batch, free 0..8, queued 0..12 and all flag pairs. Observe starts."
+        ],
+        "anchor": null
+      },
+      {
+        "role": "right",
+        "schema_version": "underspec.probe/v1",
+        "id": "retry",
+        "digest": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d",
+        "reading_pin": {},
+        "observer_pin": "identity",
+        "mode": "probe",
+        "authority": "agent_authored",
+        "declared_scope": [
+          "One homogeneous batch, free 0..8, queued 0..12 and all flag pairs. Observe starts."
+        ],
+        "anchor": null
+      }
+    ],
+    "solver_policy": {
+      "random_seed": 0,
+      "smt.random_seed": 0,
+      "sat.random_seed": 0,
+      "threads": 1,
+      "timeout_ms": 10000,
+      "max_seconds": 60.0,
+      "minimize_timeout_ms": 2000,
+      "max_profiles": 16,
+      "max_witnesses_per_group": 50,
+      "cross_check": null
+    }
+  },
+  "witnesses/compare_3e27b134a917.json": {
+    "schema_version": "underspec.witness/v1",
+    "subject_digests": {
+      "left": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+      "right": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d"
+    },
+    "reading_pins": {
+      "left": {},
+      "right": {}
+    },
+    "observer_pins": {
+      "left": "identity",
+      "right": "identity"
+    },
+    "operation_pin_digest": "sha256:8f08cf0e545c1737af5cd2316762f0d78cab23cf0f5f4df8386c233694604bc8",
+    "witness_id": "compare_3e27b134a917",
+    "kind": "comparison_right_only",
+    "input": {
+      "free": 2,
+      "queued": 1,
+      "retry": true,
+      "urgent": true
+    },
+    "behavior": {
+      "started": 0
+    },
+    "observer_values": [
+      {
+        "started": 0
+      }
+    ],
+    "replay_plan": {
+      "engine": "pure-typed-ast",
+      "strategy": "finite-enumeration",
+      "source": "right",
+      "checks": [
+        {
+          "subject": "right",
+          "admitted": true
+        },
+        {
+          "subject": "left",
+          "observation_equivalent_counterpart": false
+        }
+      ]
+    },
+    "expected_verdict": "comparison_right_only"
+  },
+  "witnesses/compare_9c3a54a93e11.json": {
+    "schema_version": "underspec.witness/v1",
+    "subject_digests": {
+      "left": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+      "right": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d"
+    },
+    "reading_pins": {
+      "left": {},
+      "right": {}
+    },
+    "observer_pins": {
+      "left": "identity",
+      "right": "identity"
+    },
+    "operation_pin_digest": "sha256:8f08cf0e545c1737af5cd2316762f0d78cab23cf0f5f4df8386c233694604bc8",
+    "witness_id": "compare_9c3a54a93e11",
+    "kind": "comparison_overlap",
+    "input": {
+      "free": 8,
+      "queued": 5,
+      "retry": true,
+      "urgent": true
+    },
+    "behavior": {
+      "started": 4
+    },
+    "observer_values": [
+      {
+        "started": 4
+      },
+      {
+        "started": 4
+      }
+    ],
+    "replay_plan": {
+      "engine": "pure-typed-ast",
+      "strategy": "concrete-pair",
+      "source": null,
+      "checks": [
+        {
+          "subject": "left",
+          "admitted": true
+        },
+        {
+          "subject": "right",
+          "admitted": true
+        },
+        {
+          "observations": "equal"
+        }
+      ]
+    },
+    "expected_verdict": "comparison_overlap",
+    "behavior_alt": {
+      "started": 4
+    }
+  },
+  "witnesses/compare_a8d514911483.json": {
+    "schema_version": "underspec.witness/v1",
+    "subject_digests": {
+      "left": "sha256:8b3170464377d2dac95c1fa3161a5b5a74da065b090f1cd543cb723106b5ec95",
+      "right": "sha256:2e0718ef02f8bfc11a6a019d9d9754ef354a2ab832c211424291c36b64fd7f1d"
+    },
+    "reading_pins": {
+      "left": {},
+      "right": {}
+    },
+    "observer_pins": {
+      "left": "identity",
+      "right": "identity"
+    },
+    "operation_pin_digest": "sha256:8f08cf0e545c1737af5cd2316762f0d78cab23cf0f5f4df8386c233694604bc8",
+    "witness_id": "compare_a8d514911483",
+    "kind": "comparison_left_only",
+    "input": {
+      "free": 2,
+      "queued": 1,
+      "retry": true,
+      "urgent": true
+    },
+    "behavior": {
+      "started": 1
+    },
+    "observer_values": [
+      {
+        "started": 1
+      }
+    ],
+    "replay_plan": {
+      "engine": "pure-typed-ast",
+      "strategy": "finite-enumeration",
+      "source": "left",
+      "checks": [
+        {
+          "subject": "left",
+          "admitted": true
+        },
+        {
+          "subject": "right",
+          "observation_equivalent_counterpart": false
+        }
+      ]
+    },
+    "expected_verdict": "comparison_left_only"
+  }
+}

@@ -546,34 +546,30 @@ def _probe_cache_record(
     )
 
 
-def _operation_cache_record(
+def validate_operation(
     path: Path,
-    raw: Any,
+    raw: dict[str, Any],
     root: Path,
-    underspec_dir: Path,
-    artifact: str,
-) -> dict[str, Any]:
-    if not isinstance(raw, dict):
-        return _unverifiable_cache_record(
-            path,
-            underspec_dir,
-            kind="operation_result",
-            schema_version="underspec.bundle/v1" if artifact == "bundle" else RESULT_SCHEMA_VERSION,
-            reason="invalid_json_object",
-        )
+    artifact: str = "bundle",
+) -> tuple[dict[str, Any], dict[str, Any], list[str]]:
+    """Validate one operation and its required lineage without consulting the index."""
+    underspec_dir = _underspec_dir(root)
     metadata = _operation_metadata(raw, artifact)
     reasons = metadata.pop("_reasons")
     sibling_path = path.parent / ("summary.json" if artifact == "bundle" else "bundle.json")
+    sibling_raw = None
     if sibling_path.is_file():
         sibling_raw = _load_cache_json(sibling_path)
         sibling_kind = "result" if artifact == "bundle" else "bundle"
         sibling = _operation_metadata(sibling_raw, sibling_kind)
-        sibling_reasons = sibling.pop("_reasons")
-        reasons.extend(
-            f"sibling_{reason}"
-            for reason in sibling_reasons
-            if reason not in {"missing_tool_version", "missing_solver_versions"}
-        )
+        reasons.extend(f"sibling_{reason}" for reason in sibling.pop("_reasons"))
+        if isinstance(sibling_raw, dict) and "subjects" in raw:
+            for field in ("operation", "subjects", "findings", "incomplete_reasons", "relation"):
+                if raw.get(field) != sibling_raw.get(field):
+                    reasons.append(f"{field}_mismatch")
+            for field in ("z3_version", "cvc5_version"):
+                if field in raw and field in sibling_raw and raw[field] != sibling_raw[field]:
+                    reasons.append("solver_version_mismatch")
         for field in ("operation", "subjects", "mode", "status", "exit_code", "solver_bounds"):
             if metadata.get(field) != sibling.get(field):
                 reasons.append(f"{field}_mismatch")
@@ -591,13 +587,15 @@ def _operation_cache_record(
     )
     reasons.extend(subject_reasons)
     bundle_context = raw if artifact == "bundle" else None
-    if bundle_context is None and sibling_path.is_file():
-        sibling_raw = _load_cache_json(sibling_path)
-        if (
-            isinstance(sibling_raw, dict)
-            and sibling_raw.get("schema_version") == "underspec.bundle/v1"
-        ):
-            bundle_context = sibling_raw
+    if bundle_context is None and (
+        isinstance(sibling_raw, dict) and sibling_raw.get("schema_version") == "underspec.bundle/v1"
+    ):
+        bundle_context = sibling_raw
+        if metadata["subjects"] != sibling["subjects"]:
+            _, sibling_dependencies = _validate_cache_subjects(
+                sibling["subjects"], root, underspec_dir
+            )
+            reasons.extend(f"sibling_{item}" for item in sibling_dependencies)
     if bundle_context is not None:
         bundle_path = path if artifact == "bundle" else sibling_path
         reasons.extend(
@@ -607,6 +605,32 @@ def _operation_cache_record(
                 subject_state["loaded"],
             )
         )
+    operation = metadata["operation"] or {}
+    if operation.get("name") == "refute" and subject_state["loaded"]:
+        target = subject_state["loaded"][0]
+        if not isinstance(target, Probe) or not any(
+            a.id == operation.get("assertion_id") for a in target.assertions
+        ):
+            reasons.append("operation_assertion_mismatch")
+    raw_subjects = raw.get("subjects")
+    if isinstance(raw_subjects, list) and len(raw_subjects) == len(subject_state["loaded"]):
+        for entry, current in zip(raw_subjects, subject_state["loaded"], strict=True):
+            if (
+                isinstance(current, FormalModel)
+                and operation.get("name") == "compare"
+                and (
+                    entry.get("declared_scope") != "fully_typed_pinned_contract"
+                    or entry.get("source_clauses_digest") != current.source_clauses_digest
+                )
+            ):
+                reasons.append(f"contract_scope_mismatch:{current.id}")
+            if isinstance(current, Probe):
+                if entry.get("anchor") != current.anchor:
+                    reasons.append(f"anchor_mismatch:{current.id}")
+                if (operation.get("name") == "compare" or "declared_scope" in entry) and entry.get(
+                    "declared_scope"
+                ) != list(current.declared_scope):
+                    reasons.append(f"scope_mismatch:{current.id}")
     if metadata["tool_version"] and metadata["tool_version"] != __version__:
         reasons.append("tool_version_changed")
     runtime_z3 = _runtime_z3_version()
@@ -615,6 +639,25 @@ def _operation_cache_record(
     elif metadata["z3_version"] not in (None, runtime_z3):
         reasons.append("solver_version_changed")
 
+    return metadata, subject_state, reasons
+
+
+def _operation_cache_record(
+    path: Path,
+    raw: Any,
+    root: Path,
+    underspec_dir: Path,
+    artifact: str,
+) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        return _unverifiable_cache_record(
+            path,
+            underspec_dir,
+            kind="operation_result",
+            schema_version="underspec.bundle/v1" if artifact == "bundle" else RESULT_SCHEMA_VERSION,
+            reason="invalid_json_object",
+        )
+    metadata, subject_state, reasons = validate_operation(path, raw, root, artifact)
     freshness, reuse = _cache_freshness(reasons)
     model_ids = sorted(
         {str(subject.get("id")) for subject in metadata["subjects"] if subject.get("id")}
@@ -682,13 +725,8 @@ def _cache_witness_record(
     bundle_path = path.parent.parent / "bundle.json"
     bundle_raw = _load_cache_json(bundle_path) if bundle_path.is_file() else None
     if isinstance(bundle_raw, dict) and bundle_raw.get("schema_version") == "underspec.bundle/v1":
-        metadata = _operation_metadata(bundle_raw, "bundle")
-        reasons = metadata.pop("_reasons")
-        reasons.extend(_witness_dependency_reasons(raw, metadata))
-        witness_files = bundle_raw.get("witness_files")
-        if not isinstance(witness_files, dict) or path.relative_to(
-            bundle_path.parent
-        ).as_posix() not in set(witness_files.values()):
+        metadata, subject_state, reasons = validate_operation(bundle_path, bundle_raw, root)
+        if not witness_member(path, raw, bundle_path, bundle_raw):
             reasons.append("operation_witness_unreferenced")
     else:
         metadata = {
@@ -705,24 +743,10 @@ def _cache_witness_record(
         }
         reasons = ["operation_lineage_unverifiable"]
 
-    subject_state, subject_reasons = _validate_cache_subjects(
-        metadata["subjects"], root, underspec_dir
-    )
-    reasons.extend(subject_reasons)
-    loaded_subjects = subject_state["loaded"]
-    try:
-        outcome = _replay_cache_witness(loaded_subjects, raw, source_file=str(path))
-        if not outcome.ok or not outcome.digest_match:
-            reasons.append(f"witness_replay_failed:{outcome.message}")
-    except UnderspecError as exc:
-        reasons.append(_diagnostic_reason(exc))
-    if metadata["tool_version"] and metadata["tool_version"] != __version__:
-        reasons.append("tool_version_changed")
-    runtime_z3 = _runtime_z3_version()
-    if runtime_z3 is None:
-        reasons.append("solver_version_unverifiable")
-    elif metadata["z3_version"] not in (None, runtime_z3):
-        reasons.append("solver_version_changed")
+        subject_state, subject_reasons = _validate_cache_subjects(
+            metadata["subjects"], root, underspec_dir
+        )
+        reasons.extend(subject_reasons)
 
     freshness, reuse = _cache_freshness(reasons)
     subjects = metadata["subjects"]
@@ -907,6 +931,97 @@ def _fixture_cache_record(
     )
 
 
+def _comparison_reasons(
+    raw: Mapping[str, Any], operation: Mapping[str, Any], subjects: list[dict[str, Any]]
+) -> list[str]:
+    from underspec.compare import comparison_pins_digest, comparison_relation, relation_claim
+
+    if [s.get("role") for s in subjects] != ["left", "right"]:
+        return ["comparison_roles_unverifiable"]
+    reasons = []
+    for subject in subjects:
+        role = subject["role"]
+        if (
+            not isinstance(subject.get("digest"), str)
+            or not isinstance(subject.get("reading_pin"), dict)
+            or not isinstance(subject.get("observer_pin"), str)
+            or not subject["observer_pin"]
+        ):
+            return [f"comparison_pins_unverifiable:{role}"]
+        is_probe = subject.get("schema_version") == PROBE_SCHEMA_VERSION
+        if subject.get("mode") != ("probe" if is_probe else "contract") or subject.get(
+            "authority"
+        ) != ("agent_authored" if is_probe else "ratified"):
+            reasons.append(f"subject_authority_mismatch:{role}")
+    if comparison_pins_digest(subjects) != operation.get("pins_digest"):
+        reasons.append("operation_pin_mismatch")
+    probes = sum(s.get("schema_version") == PROBE_SCHEMA_VERSION for s in subjects)
+    mode = ("contract", "mixed", "probe")[probes]
+    # The original semantic writer marked a Probe-only pair mixed at operation level.
+    allowed = (("ratified",), ("mixed",), ("agent_authored", "mixed"))[probes]
+    if (
+        operation.get("mode") != mode
+        or operation.get("authority") not in allowed
+        or raw.get("mode", mode) != mode
+    ):
+        reasons.append("comparison_authority_mismatch")
+    relation = operation.get("relation")
+    if (
+        operation.get("query") != "semantic_relation"
+        or operation.get("assertion_id") is not None
+        or relation
+        not in ("equivalent", "left_refines_right", "right_refines_left", "overlapping", "disjoint")
+        or raw.get("relation") != relation
+        or raw.get("exit_code") != (0 if relation == "equivalent" else 10)
+        or operation.get("claim")
+        != (f"{relation}_within_declared_probe_scope" if probes else relation_claim(relation))
+    ):
+        reasons.append("comparison_relation_mismatch")
+    if raw.get("schema_version") == "underspec.bundle/v1":
+        evidence = raw.get("evidence")
+        if not isinstance(evidence, dict):
+            return [*reasons, "comparison_evidence_unverifiable"]
+        for field in ("z3_version", "cvc5_version"):
+            if raw.get(field) != evidence.get(field):
+                reasons.append("solver_version_mismatch")
+        queries = evidence.get("queries")
+        if (
+            not isinstance(queries, list)
+            or len(queries) != 3
+            or not all(isinstance(q, dict) for q in queries)
+        ):
+            return [*reasons, "comparison_queries_unverifiable"]
+        statuses = {str(q.get("name")): q.get("status") for q in queries}
+        kinds = ("left_only", "right_only", "overlap")
+        left, right, overlap = (statuses.get("compare_" + k) for k in kinds)
+        if any(status not in ("sat", "unsat") for status in (left, right, overlap)):
+            return [*reasons, "comparison_queries_unverifiable"]
+
+        if relation != comparison_relation(str(left), str(right), str(overlap)):
+            reasons.append("comparison_relation_mismatch")
+        expected = sorted(
+            "comparison_" + k
+            for k in kinds
+            if statuses["compare_" + k] == "sat" and relation != "equivalent"
+        )
+        witnesses = evidence.get("witnesses")
+        if (
+            not isinstance(witnesses, list)
+            or not all(isinstance(w, dict) for w in witnesses)
+            or sorted(str(w.get("kind")) for w in witnesses) != expected
+            or not isinstance(raw.get("witness_files", {}), dict)
+            or sorted(str(w.get("witness_id")) for w in witnesses)
+            != sorted(raw.get("witness_files", {}))
+            or operation.get("portable_witness") is not bool(expected)
+            or evidence.get("replay_plans")
+            != [
+                {"witness_id": w.get("witness_id"), "plan": w.get("replay_plan")} for w in witnesses
+            ]
+        ):
+            reasons.append("comparison_witness_mismatch")
+    return reasons
+
+
 def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
     reasons: list[str] = []
     if not isinstance(raw, dict):
@@ -937,6 +1052,8 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
         reasons.append("operation_incomplete")
     operation = raw.get("operation")
     if not isinstance(operation, dict):
+        if "subjects" in raw:
+            reasons.append("operation_identity_unverifiable")
         operation = {
             "id": raw.get("command") if isinstance(raw.get("command"), str) else "check",
             "assertion_id": None,
@@ -966,6 +1083,33 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
             ]
     if not subjects:
         reasons.append("missing_subjects")
+    if isinstance(subjects_raw, list):
+        if len(subjects_raw) != len(subjects):
+            reasons.append("subject_identity_unverifiable")
+        name = operation.get("name", operation.get("id"))
+        if name == "compare":
+            reasons.extend(_comparison_reasons(raw, operation, subjects))
+        elif (
+            len(subjects) != 1
+            or name not in ("inspect", "refute", "check")
+            or (name == "inspect" and operation.get("query") not in ("mus", "totality"))
+        ):
+            reasons.append("operation_identity_unverifiable")
+        if ("command" in raw and raw["command"] != name) or (
+            "id" in operation and operation["id"] != name
+        ):
+            reasons.append("operation_identity_mismatch")
+        if (
+            raw.get("solver_params") is not None
+            and raw.get("solver_policy", raw["solver_params"]) != raw["solver_params"]
+        ):
+            reasons.append("solver_bounds_mismatch")
+        if any(sub.get("mode") == "probe" for sub in subjects) and (
+            raw.get("full_spec_clean_eligible")
+            or raw.get("clean_scope")
+            or raw.get("status") == "clean"
+        ):
+            reasons.append("probe_authority_mismatch")
     operation = (
         {
             key: operation[key]
@@ -1038,14 +1182,20 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
 
 def _operation_mode(raw: Mapping[str, Any]) -> str:
     operation = raw.get("operation")
-    if isinstance(operation, dict) and operation.get("mode") in _MODES:
+    if (
+        isinstance(operation, dict)
+        and isinstance(operation.get("mode"), str)
+        and operation.get("mode") in _MODES
+    ):
         return str(operation["mode"])
     subjects = raw.get("subjects")
     if isinstance(subjects, list):
         modes = {
             subject.get("mode")
             for subject in subjects
-            if isinstance(subject, dict) and subject.get("mode") in _MODES
+            if isinstance(subject, dict)
+            and isinstance(subject.get("mode"), str)
+            and subject.get("mode") in _MODES
         }
         if modes == {"probe"}:
             return "probe"
@@ -1143,6 +1293,8 @@ def _validate_cache_subjects(
             if subject.get("mode") != "probe" or subject.get("authority") != "agent_authored":
                 reasons.append(f"probe_authority_mismatch:{subject_id}")
         reading_pin = subject.get("reading_pin")
+        if not isinstance(reading_pin, dict) and "reading_pin" in subject:
+            reasons.append(f"reading_pin_mismatch:{subject_id}")
         if isinstance(reading_pin, dict):
             if isinstance(current, Probe):
                 if reading_pin:
@@ -1153,14 +1305,16 @@ def _validate_cache_subjects(
                     for group in current.competing_readings
                 }
                 if set(reading_pin) != set(groups) or any(
-                    reading_pin.get(group_id) not in allowed for group_id, allowed in groups.items()
+                    not isinstance(reading_pin.get(group_id), str)
+                    or reading_pin.get(group_id) not in allowed
+                    for group_id, allowed in groups.items()
                 ):
                     reasons.append(f"reading_pin_mismatch:{subject_id}")
         observer_pin = subject.get("observer_pin")
-        if (
-            isinstance(current, FormalModel)
-            and observer_pin not in (None, "identity")
-            and observer_pin not in {observer.id for observer in current.observers}
+        if observer_pin not in (None, "identity") and (
+            not isinstance(observer_pin, str)
+            or isinstance(current, Probe)
+            or observer_pin not in {observer.id for observer in current.observers}
         ):
             reasons.append(f"observer_pin_mismatch:{subject_id}")
     return {"loaded": loaded, "source_clauses": sorted(source_clauses)}, sorted(set(reasons))
@@ -1242,7 +1396,7 @@ def _replay_cache_witness(
 ) -> ReplayOutcome:
     witness = dict(raw)
     kind = witness.get("kind")
-    if kind in _COMPARISON_WITNESS_KINDS:
+    if isinstance(kind, str) and kind in _COMPARISON_WITNESS_KINDS:
         if len(subjects) != 2:
             raise _index_error(
                 "subject_unverifiable",
@@ -1271,6 +1425,18 @@ def _replay_cache_witness(
     return replay_witness(model, witness, source_file=source_file)
 
 
+def witness_member(
+    path: Path, raw: Mapping[str, Any], bundle_path: Path, bundle: Mapping[str, Any]
+) -> bool:
+    files = bundle.get("witness_files")
+    key = raw.get("witness_id")
+    return (
+        isinstance(files, dict)
+        and isinstance(key, str)
+        and files.get(key) == path.relative_to(bundle_path.parent).as_posix()
+    )
+
+
 def _operation_witness_reasons(
     bundle: Mapping[str, Any],
     bundle_path: Path,
@@ -1278,14 +1444,36 @@ def _operation_witness_reasons(
 ) -> list[str]:
     witness_files = bundle.get("witness_files")
     if witness_files is None:
-        return []
+        witness_files = {}
     if not isinstance(witness_files, dict):
         return ["witness_index_unverifiable"]
     metadata = _operation_metadata(bundle, "bundle")
     reasons: list[str] = []
+    operation = metadata["operation"] or {}
+    expected: dict[str, str] = {}
+    if operation.get("name") in ("refute", "compare", "inspect"):
+        findings = bundle.get("findings")
+        if not isinstance(findings, list):
+            return ["findings_unverifiable"]
+        for finding in findings:
+            if not isinstance(finding, dict) or not isinstance(finding.get("witness_ids"), list):
+                return ["findings_unverifiable"]
+            for key in finding["witness_ids"]:
+                if not isinstance(key, str) or key in expected:
+                    return ["witness_index_unverifiable"]
+                expected[key] = str(finding.get("kind"))
+        if set(expected) != set(witness_files) or (
+            bundle.get("exit_code") == 10 and not expected and operation.get("query") != "mus"
+        ):
+            reasons.append("witness_index_mismatch")
+        if bool(findings) != (bundle.get("exit_code") == 10):
+            reasons.append("findings_mismatch")
     for witness_id, relative in sorted(witness_files.items()):
         if not isinstance(witness_id, str) or not isinstance(relative, str):
             reasons.append("witness_index_unverifiable")
+            continue
+        if Path(relative).parent != Path("witnesses") or Path(relative).as_posix() != relative:
+            reasons.append(f"witness_locator_unverifiable:{witness_id}")
             continue
         path = (bundle_path.parent / relative).resolve()
         try:
@@ -1303,6 +1491,16 @@ def _operation_witness_reasons(
         if raw.get("witness_id") != witness_id:
             reasons.append(f"witness_identity_mismatch:{witness_id}")
             continue
+        if witness_id in expected and raw.get("kind") != expected[witness_id]:
+            reasons.append(f"witness_kind_mismatch:{witness_id}")
+        if operation.get("name") == "compare":
+            evidence = bundle.get("evidence")
+            if (
+                not isinstance(evidence, dict)
+                or not isinstance(evidence.get("witnesses"), list)
+                or raw not in evidence["witnesses"]
+            ):
+                reasons.append(f"witness_content_mismatch:{witness_id}")
         reasons.extend(_witness_dependency_reasons(raw, metadata))
         try:
             outcome = _replay_cache_witness(subjects, raw, source_file=str(path))
@@ -1323,20 +1521,27 @@ def _witness_dependency_reasons(
     reasons: list[str] = []
     raw_reading_pins = raw.get("reading_pins")
     raw_observer_pins = raw.get("observer_pins")
-    if len(subjects) > 1 and (
-        isinstance(raw_reading_pins, dict) and isinstance(raw_observer_pins, dict)
-    ):
-        for subject in subjects:
-            role = str(subject.get("role") or subject.get("id") or "")
-            if raw_reading_pins.get(role) != subject.get("reading_pin", {}):
-                reasons.append(f"reading_pin_mismatch:{role}")
-            if raw_observer_pins.get(role) != subject.get("observer_pin"):
-                reasons.append(f"observer_pin_mismatch:{role}")
-        operation = metadata.get("operation")
-        if isinstance(operation, dict) and raw.get("operation_pin_digest") != operation.get(
-            "pins_digest"
+    if len(subjects) > 1:
+        digests = raw.get("subject_digests")
+        if not all(
+            isinstance(m, dict) and set(m) == {"left", "right"}
+            for m in (raw_reading_pins, raw_observer_pins, digests)
         ):
-            reasons.append("operation_pin_mismatch")
+            return ["witness_bindings_unverifiable"]
+        assert isinstance(digests, dict)
+        assert isinstance(raw_reading_pins, dict)
+        assert isinstance(raw_observer_pins, dict)
+        for subject in subjects:
+            role = str(subject.get("role"))
+            if role not in digests:
+                return ["witness_bindings_unverifiable"]
+            if digests[role] != subject.get("digest"):
+                reasons.append(f"subject_digest_mismatch:{role}")
+            if raw_reading_pins[role] != subject.get("reading_pin"):
+                reasons.append(f"reading_pin_mismatch:{role}")
+            if raw_observer_pins[role] != subject.get("observer_pin"):
+                reasons.append(f"observer_pin_mismatch:{role}")
+        # replay_comparison_witness verifies the independent field-grouped v1 digest.
     elif len(subjects) == 1:
         subject = subjects[0]
         if raw.get("reading_pin", {}) != subject.get("reading_pin", {}):
