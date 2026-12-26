@@ -353,7 +353,7 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
     records: list[dict[str, Any]] = []
     seen: set[Path] = set()
     for path in sorted(underspec_dir.rglob("*.json"), key=lambda item: item.as_posix()):
-        if path == underspec_dir / "index.json":
+        if path == underspec_dir / "index.json" or not path.is_file():
             continue
         relative = path.relative_to(underspec_dir)
         parts = relative.parts
@@ -400,7 +400,7 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
         witness_files = raw.get("witness_files")
         if not isinstance(witness_files, dict):
             continue
-        for relative in sorted(witness_files.values()):
+        for relative in sorted(witness_files.values(), key=str):
             if not isinstance(relative, str):
                 continue
             witness_path = (bundle_path.parent / relative).resolve()
@@ -420,6 +420,66 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
                     )
                 )
     return records
+
+
+def _probe_dependencies(probe: Probe, path: Path, root: Path) -> tuple[set[str], list[str]]:
+    """The digest binds declared origins. Resolve their current contents at the Probe."""
+    underspec_dir = _underspec_dir(root)
+    reasons: list[str] = []
+    source_clauses: set[str] = set()
+    origins = [
+        origin
+        for assertion in (*probe.domain_constraints, *probe.assertions)
+        for origin in assertion.origins
+    ]
+    for origin in origins:
+        if origin.kind == "source_clause":
+            source_clauses.add(origin.id)
+            if origin.file is None or origin.line_start is None or origin.line_end is None:
+                reasons.append(f"source_unverifiable:{origin.id}")
+                continue
+            source_path = (path.parent / unquote(origin.file)).resolve()
+            project_root = _project_root(root).resolve()
+            try:
+                source_path.relative_to(project_root)
+            except ValueError:
+                reasons.append(f"source_outside_project:{origin.id}")
+                continue
+            try:
+                source_text = source_path.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                reasons.append(f"source_missing:{origin.id}")
+                continue
+            except (OSError, UnicodeError):
+                reasons.append(f"source_unverifiable:{origin.id}")
+                continue
+            lines = source_text.splitlines()
+            if not 1 <= origin.line_start <= origin.line_end <= len(lines):
+                reasons.append(f"source_clause_missing:{origin.id}")
+                continue
+            current = "\n".join(lines[origin.line_start - 1 : origin.line_end])
+            if normalized_prose_sha256(current) != origin.sha256:
+                reasons.append(f"source_clause_changed:{origin.id}")
+
+    anchor = probe.anchor
+    if anchor is not None:
+        expected = anchor.get("model_ast_digest")
+        anchor_path = underspec_dir / anchor["id"] / "model.json"
+        if Path(anchor["id"]).name != anchor["id"] or not anchor_path.resolve().is_relative_to(
+            underspec_dir.resolve()
+        ):
+            reasons.append(f"anchor_unverifiable:{anchor['id']}")
+        elif not anchor_path.is_file():
+            reasons.append(f"anchor_missing:{anchor['id']}")
+        else:
+            try:
+                anchored = load_model_file(anchor_path)
+                if anchored.id != anchor["id"] or anchored.model_ast_digest != expected:
+                    reasons.append(f"anchor_digest_changed:{anchor['id']}")
+            except UnderspecError:
+                reasons.append(f"anchor_unverifiable:{anchor['id']}")
+
+    return source_clauses, reasons
 
 
 def _probe_cache_record(
@@ -449,53 +509,8 @@ def _probe_cache_record(
             reason=_diagnostic_reason(exc),
         )
 
-    reasons: list[str] = []
-    source_clauses: set[str] = set()
-    origins = [
-        origin
-        for assertion in (*probe.domain_constraints, *probe.assertions)
-        for origin in assertion.origins
-    ]
-    for origin in origins:
-        if origin.kind == "source_clause":
-            source_clauses.add(origin.id)
-            if origin.file is None or origin.line_start is None or origin.line_end is None:
-                reasons.append(f"source_unverifiable:{origin.id}")
-                continue
-            source_path = (path.parent / unquote(origin.file)).resolve()
-            project_root = _project_root(root)
-            try:
-                source_path.relative_to(project_root)
-            except ValueError:
-                reasons.append(f"source_outside_project:{origin.id}")
-                continue
-            try:
-                source_text = source_path.read_text(encoding="utf-8")
-            except OSError:
-                reasons.append(f"source_missing:{origin.id}")
-                continue
-            lines = source_text.splitlines()
-            if origin.line_start < 1 or origin.line_end > len(lines):
-                reasons.append(f"source_clause_missing:{origin.id}")
-                continue
-            current = "\n".join(lines[origin.line_start - 1 : origin.line_end])
-            if normalized_prose_sha256(current) != origin.sha256:
-                reasons.append(f"source_clause_changed:{origin.id}")
-
+    source_clauses, reasons = _probe_dependencies(probe, path, root)
     anchor = probe.anchor
-    if anchor is not None:
-        expected = anchor.get("model_ast_digest")
-        anchor_path = underspec_dir / anchor["id"] / "model.json"
-        if not anchor_path.is_file():
-            reasons.append(f"anchor_missing:{anchor['id']}")
-        else:
-            try:
-                anchored = load_model_file(anchor_path)
-                if anchored.model_ast_digest != expected:
-                    reasons.append(f"anchor_digest_changed:{anchor['id']}")
-            except UnderspecError:
-                reasons.append(f"anchor_unverifiable:{anchor['id']}")
-
     freshness, reuse = _cache_freshness(reasons)
     return _cache_record(
         underspec_dir,
@@ -911,6 +926,15 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
     expected_schema = "underspec.bundle/v1" if artifact == "bundle" else RESULT_SCHEMA_VERSION
     if raw.get("schema_version") != expected_schema:
         reasons.append("schema_version_mismatch")
+    code = raw.get("exit_code")
+    if (
+        type(code) is not int
+        or code not in (0, 10)
+        or raw.get("status") not in (("no_finding", "clean") if code == 0 else ("findings",))
+        or raw.get("incomplete_reasons")
+        or raw.get("errors")
+    ):
+        reasons.append("operation_incomplete")
     operation = raw.get("operation")
     if not isinstance(operation, dict):
         operation = {
@@ -1069,13 +1093,25 @@ def _validate_cache_subjects(
         if not isinstance(subject_id, str) or not isinstance(digest, str):
             reasons.append("subject_identity_unverifiable")
             continue
-        current, resolution = _resolve_cache_subject(
+        path, resolution = resolve_subject_path(
             schema_version, subject_id, subject.get("locator"), root, underspec_dir
         )
         if resolution:
             reasons.append(f"{resolution}:{subject_id}")
             continue
-        if current is None:
+        if path is None:
+            reasons.append(f"subject_unverifiable:{subject_id}")
+            continue
+        try:
+            current: Probe | FormalModel = (
+                load_probe_file(path)
+                if schema_version == PROBE_SCHEMA_VERSION
+                else load_model_file(path)
+            )
+        except (UnderspecError, OSError, UnicodeError):
+            reasons.append(f"subject_unverifiable:{subject_id}")
+            continue
+        if current.id != subject_id:
             reasons.append(f"subject_unverifiable:{subject_id}")
             continue
         if current.model_ast_digest != digest:
@@ -1101,12 +1137,11 @@ def _validate_cache_subjects(
             if subject.get("authority") == "ratified":
                 reasons.extend(_validate_ratified_cache_subject(current, subject, root))
         else:
-            source_clauses.update(
-                origin.id
-                for assertion in (*current.domain_constraints, *current.assertions)
-                for origin in assertion.origins
-                if origin.kind == "source_clause"
-            )
+            clauses, dependencies = _probe_dependencies(current, path, root)
+            source_clauses.update(clauses)
+            reasons.extend(f"{reason}:{subject_id}" for reason in dependencies)
+            if subject.get("mode") != "probe" or subject.get("authority") != "agent_authored":
+                reasons.append(f"probe_authority_mismatch:{subject_id}")
         reading_pin = subject.get("reading_pin")
         if isinstance(reading_pin, dict):
             if isinstance(current, Probe):
@@ -1131,52 +1166,43 @@ def _validate_cache_subjects(
     return {"loaded": loaded, "source_clauses": sorted(source_clauses)}, sorted(set(reasons))
 
 
-def _resolve_cache_subject(
+def resolve_subject_path(
     schema_version: Any,
     subject_id: str,
     locator: Any,
     root: Path,
     underspec_dir: Path,
-) -> tuple[Probe | FormalModel | None, str | None]:
-    if isinstance(locator, str):
-        path = _resolve_local_locator(locator, root)
-        if path is None:
+) -> tuple[Path | None, str | None]:
+    """A stored locator must agree with unique canonical discovery, never bypass it."""
+    if schema_version == MODEL_SCHEMA_VERSION:
+        if Path(subject_id).name != subject_id or subject_id in ("", ".", ".."):
             return None, "subject_locator_unverifiable"
-        try:
-            path.relative_to(_project_root(root))
-        except ValueError:
-            return None, "subject_locator_unverifiable"
-    elif schema_version == MODEL_SCHEMA_VERSION:
         path = underspec_dir / subject_id / "model.json"
     elif schema_version == PROBE_SCHEMA_VERSION:
-        candidates = sorted(
-            (
-                item
-                for item in underspec_dir.rglob("*.json")
-                if "probes" in item.relative_to(underspec_dir).parts[:-1]
-            ),
-            key=lambda item: item.as_posix(),
-        )
-        matches: list[Path] = []
-        for candidate in candidates:
+        matches = []
+        for candidate in underspec_dir.rglob("*.json"):
+            parts = candidate.relative_to(underspec_dir).parts
+            if parts[0] == "out" or "probes" not in parts[:-1]:
+                continue
+            if not candidate.resolve().is_relative_to(underspec_dir.resolve()):
+                continue
             raw = _load_cache_json(candidate)
             if isinstance(raw, dict) and raw.get("id") == subject_id:
                 matches.append(candidate)
         if not matches:
             return None, "subject_missing"
-        if len(matches) > 1:
-            return None, "subject_ambiguous"
+        if len(matches) != 1:
+            return None, "subject_ambiguous_unverifiable"
         path = matches[0]
     else:
         return None, "subject_schema_unverifiable"
+    if not path.resolve().is_relative_to(_project_root(root).resolve()):
+        return None, "subject_locator_unverifiable"
+    if locator is not None and _resolve_local_locator(locator, root) != path.resolve():
+        return None, "subject_locator_unverifiable"
     if not path.is_file():
         return None, "subject_missing"
-    try:
-        if schema_version == MODEL_SCHEMA_VERSION:
-            return load_model_file(path), None
-        return load_probe_file(path), None
-    except UnderspecError:
-        return None, "subject_unverifiable"
+    return path, None
 
 
 def _validate_ratified_cache_subject(
@@ -1476,7 +1502,7 @@ def _cache_freshness(reasons: list[str]) -> tuple[str, bool]:
 def _load_cache_json(path: Path) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, json.JSONDecodeError):
         return None
 
 

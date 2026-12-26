@@ -746,3 +746,131 @@ def test_lookup_cli_rebuilds_and_returns_fresh_records(
     assert result["query"] == {"model_id": "demo", "record_kind": "decision_record"}
     assert all(record["freshness"] == "fresh" for record in result["records"])
     assert (tmp_path / ".underspec" / "index.json").is_file()
+
+
+# Exposed development inputs. All operation artifacts except legacy.json use real CLI writers.
+_DATA = Path(__file__).parent / "data" / "lineage"
+
+
+def _seed(root: Path, name: str, *, nested: bool = False) -> Path:
+    prose = "README.md" if name == "archive" else "thumbnail.md"
+    (root / prose).write_bytes((_DATA / prose).read_bytes())
+    directory = root / ".underspec" / ("shared/probes" if nested else "probes")
+    path = directory / f"{name}.json"
+    raw = (_DATA / path.name).read_text()
+    _write_json(path, json.loads(raw.replace("../../", "../../../") if nested else raw))
+    return path
+
+
+def _run(*args: str | Path, code: int = 0) -> None:
+    assert main([str(arg) for arg in args]) == code
+
+
+def _chain(root: Path, part: str, count: int, reason: str = "") -> None:
+    (root / ".underspec/index.json").unlink(missing_ok=True)
+    for diagnostic in (True, False):
+        records = lookup_index(root, {"source_class": "cache"}, include_stale=diagnostic)["records"]
+        rows = [r for r in records if part in r["locator"]]
+        assert len(rows) == (count if diagnostic or not reason else 0), rows
+        for row in rows:
+            assert row["reuse_eligible"] == (not reason), row["freshness_reasons"]
+            if reason:
+                assert any(reason in item for item in row["freshness_reasons"]), row
+
+
+def test_source_drift_reaches_refutation_totality_and_no_finding(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "archive")
+    raw = json.loads(probe.read_text())
+    raw["id"] = "bounded"
+    raw["assertions"][0]["expr"] = "b.rows == 0"
+    raw["assertions"][0]["origins"][0]["text"] = "Candidate returns zero rows."
+    bounded = probe.with_name("bounded.json")
+    _write_json(bounded, raw)
+    out = tmp_path / ".underspec/out"
+    _run("refute", probe, "--assertion", "capacity", "--out", out / "positive", code=10)
+    _run("refute", bounded, "--assertion", "capacity", "--out", out / "negative")
+    _run("inspect", probe, "totality", "--out", out / "totality", code=10)
+    source = tmp_path / "README.md"
+    original = source.read_text()
+    _chain(tmp_path, "/out/", 13)
+    source.write_text(original.replace("Archive export", "Title").replace("\n", "  \r\n"))
+    _chain(tmp_path, "/out/", 13)
+    for edit in (original.replace("eight", "nine"), "\n" + original):
+        source.write_text(edit)
+        _chain(tmp_path, "/out/", 13, "source_clause_changed:limit")
+    source.write_text("short")
+    _chain(tmp_path, "/out/", 13, "source_clause_missing:limit")
+    source.unlink()
+    _chain(tmp_path, "/out/", 13, "source_missing:limit")
+    source.write_text(original)
+    _chain(tmp_path, "/out/", 13)
+    duplicate = probe.with_name("another.json")
+    duplicate.write_bytes(probe.read_bytes())
+    _chain(tmp_path, "/positive/", 3, "subject_ambiguous")
+    duplicate.unlink()
+    probe.unlink()
+    _chain(tmp_path, "/positive/", 3, "subject_missing")
+    _chain(tmp_path, "/negative/", 2)
+
+
+def test_anchor_change_withholds_only_anchored_evidence(tmp_path: Path) -> None:
+    model_dir, model = _fixture(tmp_path)
+    probe = _seed(tmp_path, "archive")
+    raw = json.loads(probe.read_text())
+    raw["id"] = "bound"
+    raw["anchor"] = {"id": "demo", "model_ast_digest": validate_model(model).model_ast_digest}
+    bound = probe.with_name("bound.json")
+    _write_json(bound, raw)
+    for path in (probe, bound):
+        out = tmp_path / ".underspec/out" / path.stem
+        _run("refute", path, "--assertion", "capacity", "--out", out, code=10)
+    _chain(tmp_path, "/bound/", 3)
+    model["obligations"][0]["expr"] = "not b.ok"
+    _write_json(model_dir / "model.json", model)
+    _chain(tmp_path, "/bound/", 3, "anchor_digest_changed:demo")
+    _chain(tmp_path, "/archive/", 3)
+    model_dir.rename(tmp_path / "withdrawn")
+    _chain(tmp_path, "/bound/", 3, "anchor_missing:demo")
+    _chain(tmp_path, "/archive/", 3)
+
+
+def test_incomplete_operation_is_history(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "archive")
+    out = tmp_path / ".underspec/out/timeout"
+    _run("refute", probe, "--assertion", "capacity", "--max-seconds", "1e-9", "--out", out, code=20)
+    _chain(tmp_path, "/timeout/", 2, "operation_incomplete")
+    for reason in ("solver_unknown", "out_of_bounds"):
+        for path in out.glob("*.json"):
+            raw = json.loads(path.read_text())
+            raw.update(status="no_finding", exit_code=0, incomplete_reasons=[reason])
+            _write_json(path, raw)
+        _chain(tmp_path, "/timeout/", 2, "operation_incomplete")
+
+
+def test_probe_domain_origin_and_location(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "archive")
+    raw = json.loads(probe.read_text())
+    origin = deepcopy(raw["assertions"][1]["origins"][0])
+    origin.update(
+        id="domain",
+        file="../../domain%20rule.txt",
+        line_start=1,
+        line_end=1,
+        text="Requests are nonnegative.",
+        sha256=normalized_prose_sha256("Requests are nonnegative."),
+    )
+    raw["domain_constraints"] = [
+        {"id": "valid", "scope": "requests", "expr": "x.n >= 0", "origins": [origin]}
+    ]
+    target = tmp_path / "domain rule.txt"
+    target.write_text(origin["text"])
+    _write_json(probe, raw)
+    out = tmp_path / ".underspec/out/domain"
+    _run("refute", probe, "--assertion", "capacity", "--out", out, code=10)
+    _chain(tmp_path, "/domain/", 3)
+    target.write_bytes(b"\xff")
+    _chain(tmp_path, "/domain/", 3, "source_unverifiable:domain")
+    origin["file"] = "../../../outside.txt"
+    _write_json(probe, raw)
+    _run("refute", probe, "--assertion", "capacity", "--out", out, code=10)
+    _chain(tmp_path, "/domain/", 3, "source_outside_project:domain")
