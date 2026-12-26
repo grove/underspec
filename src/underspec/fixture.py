@@ -165,7 +165,7 @@ def validate_fixture(
     if expected_lineage is not None:
         expected = _validate_lineage(expected_lineage, subject_count=len(subjects))
         actual = _validate_lineage(lineage, subject_count=len(subjects))
-        if actual != expected:
+        if canonical_json(actual) != canonical_json(expected):
             raise UnderspecError(
                 [
                     Diagnostic(
@@ -188,7 +188,7 @@ def validate_fixture(
             ]
         )
     for field in ("kind", "scenario", "claims"):
-        if fixture.get(field) != expected_fixture[field]:
+        if canonical_json(fixture.get(field)) != canonical_json(expected_fixture[field]):
             raise UnderspecError(
                 [
                     Diagnostic(
@@ -198,7 +198,7 @@ def validate_fixture(
                     )
                 ]
             )
-    if fixture.get("origin") != expected_fixture["origin"]:
+    if canonical_json(fixture.get("origin")) != canonical_json(expected_fixture["origin"]):
         raise UnderspecError(
             [
                 Diagnostic(
@@ -221,6 +221,13 @@ def validate_fixture(
     return deepcopy(expected_fixture)
 
 
+def unique_fields(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate evidence field")
+    return fields
+
+
 def load_fixture_file(
     path: Path,
     *,
@@ -237,14 +244,14 @@ def load_fixture_file(
             [Diagnostic("file_error", "$", f"cannot read fixture file {path}: {exc}")]
         ) from exc
     try:
-        raw = json.loads(text)
-    except json.JSONDecodeError as exc:
+        raw = json.loads(text, object_pairs_hook=unique_fields)
+    except ValueError as exc:
         raise UnderspecError(
             [
                 Diagnostic(
                     "json_error",
                     "$",
-                    f"invalid fixture JSON: {exc.msg} (line {exc.lineno})",
+                    f"invalid fixture JSON: {exc}",
                 )
             ]
         ) from exc
@@ -317,7 +324,7 @@ def _require_supported_witness(
                 )
             ]
         )
-    if witness.get("kind") not in _SUPPORTED_KINDS:
+    if not isinstance(witness.get("kind"), str) or witness.get("kind") not in _SUPPORTED_KINDS:
         raise UnderspecError(
             [
                 Diagnostic(
@@ -466,7 +473,7 @@ def _validate_lineage(raw: Mapping[str, Any], *, subject_count: int = 1) -> dict
         _require_nonempty_string(assertion_id, "$.lineage.operation.assertion_id", "assertion_id")
 
     mode = lineage.get("mode")
-    if mode not in _MODES:
+    if not isinstance(mode, str) or mode not in _MODES:
         raise UnderspecError(
             [
                 Diagnostic(
@@ -477,7 +484,7 @@ def _validate_lineage(raw: Mapping[str, Any], *, subject_count: int = 1) -> dict
             ]
         )
     authority = lineage.get("authority")
-    if authority not in _AUTHORITIES:
+    if not isinstance(authority, str) or authority not in _AUTHORITIES:
         raise UnderspecError(
             [
                 Diagnostic(
@@ -527,7 +534,9 @@ def _lineage_from_origin(origin: dict[str, Any]) -> dict[str, Any]:
         )
     tool = _require_object(origin.get("tool"), "$.origin.tool", "tool must be an object")
     _require_exact_keys(tool, frozenset({"name", "version", "policy"}), "$.origin.tool")
-    if tool.get("name") != "underspec" or tool.get("policy") != _TOOL_POLICY:
+    if tool.get("name") != "underspec" or canonical_json(tool.get("policy")) != canonical_json(
+        _TOOL_POLICY
+    ):
         raise UnderspecError(
             [
                 Diagnostic(
@@ -611,6 +620,20 @@ def _build_origin(
         "agent_authored" if isinstance(subject, Probe) else "ratified" for subject in subjects
     }
     expected_authority = source_authorities.pop() if len(source_authorities) == 1 else "mixed"
+    if (
+        len(subjects) == 1
+        and isinstance(subjects[0], Probe)
+        and (normalized["mode"] != "probe" or normalized["authority"] != "agent_authored")
+    ):
+        raise UnderspecError(
+            [
+                Diagnostic(
+                    "invalid_subject_authority",
+                    "$.lineage",
+                    "Probe evidence must remain agent-authored",
+                )
+            ]
+        )
     if len(subjects) == 2 and (
         normalized["mode"] != expected_mode or normalized["authority"] != expected_authority
     ):
@@ -624,6 +647,34 @@ def _build_origin(
             ]
         )
     operation = normalized["operation"]
+    if (
+        len(subjects) == 1
+        and isinstance(subjects[0], FormalModel)
+        and (
+            normalized["mode"] != "contract"
+            or normalized["authority"] != "derived"
+            or operation["id"] not in ("check", "recheck")
+        )
+    ):
+        raise UnderspecError(
+            [
+                Diagnostic(
+                    "invalid_subject_authority",
+                    "$.lineage",
+                    "Single-model Fixtures preserve derived check evidence only",
+                )
+            ]
+        )
+    if witness["kind"] != "assertion_counterexample" and operation.get("assertion_id") is not None:
+        raise UnderspecError(
+            [
+                Diagnostic(
+                    "operation_lineage_mismatch",
+                    "$.lineage.operation",
+                    "Only refutation identifies an assertion",
+                )
+            ]
+        )
     assertion_id = witness.get("assertion_id")
     expected_operation = (
         "compare"

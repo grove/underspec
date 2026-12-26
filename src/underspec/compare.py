@@ -1133,8 +1133,13 @@ def _comparison_witness(
     }
     if behavior_alt is not None:
         witness["behavior_alt"] = behavior_alt
-    witness["witness_id"] = f"compare_{sha256_json(witness).split(':')[1][:12]}"
+    witness["witness_id"] = comparison_witness_id(witness)
     return witness
+
+
+def comparison_witness_id(witness: Mapping[str, Any]) -> str:
+    digest = sha256_json({**witness, "witness_id": ""})
+    return f"compare_{digest.split(':')[1][:12]}"
 
 
 def _filter_relation_witnesses(relation: str, witnesses: list[dict[str, Any]]) -> None:
