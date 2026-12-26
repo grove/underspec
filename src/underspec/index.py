@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -26,10 +27,11 @@ from underspec.decisions import (
 from underspec.drift import DriftReport, check_prose_drift, normalized_prose_sha256
 from underspec.errors import Diagnostic, UnderspecError
 from underspec.evaluate import ReplayOutcome, load_witness_file, replay_witness
-from underspec.fixture import FIXTURE_SCHEMA_VERSION, validate_fixture
+from underspec.fixture import FIXTURE_SCHEMA_VERSION, unique_fields, validate_fixture
 from underspec.model import FormalModel, load_model_file
 from underspec.probe import Probe, load_probe_file
-from underspec.typesys import sha256_bytes, sha256_json
+from underspec.solver import SolverConfig
+from underspec.typesys import canonical_json, sha256_bytes, sha256_json
 
 INDEX_SCHEMA_VERSION = "underspec.index/v1"
 LOOKUP_SCHEMA_VERSION = "underspec.lookup/v1"
@@ -349,11 +351,21 @@ def _scan_model_dir(model_dir: Path, underspec_dir: Path) -> list[dict[str, Any]
     return records
 
 
+# Per-scan only. A bundle can have many Witness and Fixture pointers.
+_Validation = tuple[dict[str, Any], dict[str, Any], list[str]]
+_Bundles = dict[Path, _Validation]
+
+
 def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     seen: set[Path] = set()
+    bundles: _Bundles = {}
     for path in sorted(underspec_dir.rglob("*.json"), key=lambda item: item.as_posix()):
-        if path == underspec_dir / "index.json":
+        if (
+            path == underspec_dir / "index.json"
+            or not path.is_file()
+            or not path.resolve().is_relative_to(underspec_dir.resolve())
+        ):
             continue
         relative = path.relative_to(underspec_dir)
         parts = relative.parts
@@ -367,14 +379,14 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
                 records.append(_operation_cache_record(path, raw, root, underspec_dir, "result"))
                 seen.add(path)
             elif schema == WITNESS_SCHEMA_VERSION or "witnesses" in parts[:-1]:
-                records.append(_cache_witness_record(path, raw, root, underspec_dir))
+                records.append(_cache_witness_record(path, raw, root, underspec_dir, bundles))
                 seen.add(path)
             elif (
                 schema == FIXTURE_SCHEMA_VERSION
                 or "fixtures" in parts[:-1]
                 or path.name.endswith(".fixture.json")
             ):
-                records.append(_fixture_cache_record(path, raw, root, underspec_dir))
+                records.append(_fixture_cache_record(path, raw, root, underspec_dir, bundles))
                 seen.add(path)
             continue
         if "probes" in parts[:-1]:
@@ -383,7 +395,7 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
             seen.add(path)
         elif "fixtures" in parts[:-1] or path.name.endswith(".fixture.json"):
             raw = _load_cache_json(path)
-            records.append(_fixture_cache_record(path, raw, root, underspec_dir))
+            records.append(_fixture_cache_record(path, raw, root, underspec_dir, bundles))
             seen.add(path)
 
     for bundle_path in sorted(
@@ -391,6 +403,7 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
             path
             for path in underspec_dir.rglob("bundle.json")
             if path.relative_to(underspec_dir).parts[0] == "out"
+            and path.resolve().is_relative_to(underspec_dir.resolve())
         ),
         key=lambda item: item.as_posix(),
     ):
@@ -400,8 +413,8 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
         witness_files = raw.get("witness_files")
         if not isinstance(witness_files, dict):
             continue
-        for relative in sorted(witness_files.values()):
-            if not isinstance(relative, str):
+        for relative in sorted(witness_files.values(), key=str):
+            if not isinstance(relative, str) or "\0" in relative:
                 continue
             witness_path = (bundle_path.parent / relative).resolve()
             try:
@@ -420,6 +433,72 @@ def _scan_cache_records(root: Path, underspec_dir: Path) -> list[dict[str, Any]]
                     )
                 )
     return records
+
+
+def _probe_dependencies(probe: Probe, path: Path, root: Path) -> tuple[set[str], list[str]]:
+    """The digest binds declared origins. Resolve their current contents at the Probe."""
+    underspec_dir = _underspec_dir(root)
+    reasons: list[str] = []
+    source_clauses: set[str] = set()
+    origins = [
+        origin
+        for assertion in (*probe.domain_constraints, *probe.assertions)
+        for origin in assertion.origins
+    ]
+    for origin in origins:
+        if origin.kind == "source_clause":
+            source_clauses.add(origin.id)
+            if origin.file is None or origin.line_start is None or origin.line_end is None:
+                reasons.append(f"source_unverifiable:{origin.id}")
+                continue
+            try:
+                source_path = (path.parent / unquote(origin.file)).resolve()
+            except (OSError, RuntimeError, ValueError):
+                reasons.append(f"source_unverifiable:{origin.id}")
+                continue
+            project_root = _project_root(root).resolve()
+            try:
+                source_path.relative_to(project_root)
+            except ValueError:
+                reasons.append(f"source_outside_project:{origin.id}")
+                continue
+            try:
+                source_text = source_path.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                reasons.append(f"source_missing:{origin.id}")
+                continue
+            except (OSError, UnicodeError):
+                reasons.append(f"source_unverifiable:{origin.id}")
+                continue
+            lines = source_text.splitlines()
+            if not 1 <= origin.line_start <= origin.line_end <= len(lines):
+                reasons.append(f"source_clause_missing:{origin.id}")
+                continue
+            current = "\n".join(lines[origin.line_start - 1 : origin.line_end])
+            if normalized_prose_sha256(current) != origin.sha256:
+                reasons.append(f"source_clause_changed:{origin.id}")
+
+    anchor = probe.anchor
+    if anchor is not None:
+        expected = anchor.get("model_ast_digest")
+        anchor_path = underspec_dir / anchor["id"] / "model.json"
+        if (
+            "\0" in anchor["id"]
+            or Path(anchor["id"]).name != anchor["id"]
+            or not anchor_path.resolve().is_relative_to(underspec_dir.resolve())
+        ):
+            reasons.append(f"anchor_unverifiable:{anchor['id']}")
+        elif not anchor_path.is_file():
+            reasons.append(f"anchor_missing:{anchor['id']}")
+        else:
+            try:
+                anchored = load_model_file(anchor_path)
+                if anchored.id != anchor["id"] or anchored.model_ast_digest != expected:
+                    reasons.append(f"anchor_digest_changed:{anchor['id']}")
+            except UnderspecError:
+                reasons.append(f"anchor_unverifiable:{anchor['id']}")
+
+    return source_clauses, reasons
 
 
 def _probe_cache_record(
@@ -449,53 +528,11 @@ def _probe_cache_record(
             reason=_diagnostic_reason(exc),
         )
 
-    reasons: list[str] = []
-    source_clauses: set[str] = set()
-    origins = [
-        origin
-        for assertion in (*probe.domain_constraints, *probe.assertions)
-        for origin in assertion.origins
-    ]
-    for origin in origins:
-        if origin.kind == "source_clause":
-            source_clauses.add(origin.id)
-            if origin.file is None or origin.line_start is None or origin.line_end is None:
-                reasons.append(f"source_unverifiable:{origin.id}")
-                continue
-            source_path = (path.parent / unquote(origin.file)).resolve()
-            project_root = _project_root(root)
-            try:
-                source_path.relative_to(project_root)
-            except ValueError:
-                reasons.append(f"source_outside_project:{origin.id}")
-                continue
-            try:
-                source_text = source_path.read_text(encoding="utf-8")
-            except OSError:
-                reasons.append(f"source_missing:{origin.id}")
-                continue
-            lines = source_text.splitlines()
-            if origin.line_start < 1 or origin.line_end > len(lines):
-                reasons.append(f"source_clause_missing:{origin.id}")
-                continue
-            current = "\n".join(lines[origin.line_start - 1 : origin.line_end])
-            if normalized_prose_sha256(current) != origin.sha256:
-                reasons.append(f"source_clause_changed:{origin.id}")
-
+    source_clauses, reasons = _probe_dependencies(probe, path, root)
+    _, error = _resolve_subject_path(PROBE_SCHEMA_VERSION, probe.id, None, root, underspec_dir)
+    if error:
+        reasons.append(f"{error}:{probe.id}")
     anchor = probe.anchor
-    if anchor is not None:
-        expected = anchor.get("model_ast_digest")
-        anchor_path = underspec_dir / anchor["id"] / "model.json"
-        if not anchor_path.is_file():
-            reasons.append(f"anchor_missing:{anchor['id']}")
-        else:
-            try:
-                anchored = load_model_file(anchor_path)
-                if anchored.model_ast_digest != expected:
-                    reasons.append(f"anchor_digest_changed:{anchor['id']}")
-            except UnderspecError:
-                reasons.append(f"anchor_unverifiable:{anchor['id']}")
-
     freshness, reuse = _cache_freshness(reasons)
     return _cache_record(
         underspec_dir,
@@ -531,6 +568,173 @@ def _probe_cache_record(
     )
 
 
+def _bundle_dependencies(
+    bundles: _Bundles, path: Path, raw: dict[str, Any], root: Path
+) -> _Validation:
+    if path not in bundles:
+        bundles[path] = validate_operation(path, raw, root)
+    metadata, state, reasons = bundles[path]
+    return metadata, state, reasons.copy()
+
+
+def validate_operation(
+    path: Path,
+    raw: dict[str, Any],
+    root: Path,
+    artifact: str = "bundle",
+) -> _Validation:
+    """Validate one operation and its required lineage without consulting the index."""
+    underspec_dir = _underspec_dir(root)
+    metadata = _operation_metadata(raw, artifact)
+    reasons = metadata.pop("_reasons")
+    sibling_path = path.parent / ("summary.json" if artifact == "bundle" else "bundle.json")
+    sibling_raw = None
+    if not path.resolve().is_relative_to(
+        _project_root(root).resolve()
+    ) or not sibling_path.resolve().is_relative_to(_project_root(root).resolve()):
+        reasons.append("operation_locator_unverifiable")
+    if sibling_path.is_file():
+        sibling_raw = _load_cache_json(sibling_path)
+        sibling_kind = "result" if artifact == "bundle" else "bundle"
+        sibling = _operation_metadata(sibling_raw, sibling_kind)
+        sibling_reasons = sibling.pop("_reasons")
+        # v1 batch check summaries intentionally omit bounds. Only their bundle supplies them.
+        if (
+            isinstance(sibling_raw, dict)
+            and "subjects" not in raw
+            and "subjects" not in sibling_raw
+        ):
+            summary, bundle = (metadata, sibling) if artifact == "result" else (sibling, metadata)
+            summary_reasons = reasons if artifact == "result" else sibling_reasons
+            if "missing_solver_bounds" in summary_reasons and bundle["solver_bounds"]:
+                summary["solver_bounds"] = bundle["solver_bounds"]
+                summary_reasons.remove("missing_solver_bounds")
+        reasons.extend(f"sibling_{reason}" for reason in sibling_reasons)
+        if isinstance(sibling_raw, dict):
+            fields = ["incomplete_reasons"]
+            if "subjects" in raw:
+                fields.extend(["operation", "subjects", "findings", "relation"])
+            else:
+                fields.extend(["clean_scope", "full_spec_clean_eligible"])
+            for field in fields:
+                if canonical_json(raw.get(field)) != canonical_json(sibling_raw.get(field)):
+                    reasons.append(f"{field}_mismatch")
+            for field in ("z3_version", "cvc5_version"):
+                if field in raw and field in sibling_raw and raw[field] != sibling_raw[field]:
+                    reasons.append("solver_version_mismatch")
+        for field in ("operation", "subjects", "mode", "status", "exit_code", "solver_bounds"):
+            if canonical_json(metadata.get(field)) != canonical_json(sibling.get(field)):
+                reasons.append(f"{field}_mismatch")
+        if metadata.get("tool_version") != sibling.get("tool_version"):
+            reasons.append("tool_version_mismatch")
+        if metadata.get("z3_version") is None:
+            metadata["z3_version"] = sibling.get("z3_version")
+        if metadata.get("cvc5_version") is None:
+            metadata["cvc5_version"] = sibling.get("cvc5_version")
+    elif artifact == "result":
+        reasons.append("missing_operation_bundle")
+    elif "subjects" in raw:
+        reasons.append("missing_operation_summary")
+    summary_raw = raw if artifact == "result" else sibling_raw
+    if isinstance(summary_raw, dict) and (
+        "subjects" in summary_raw or "bundle_path" in summary_raw
+    ):
+        target = summary_raw.get("bundle_path")
+        if (
+            not isinstance(target, str)
+            or not target
+            or "\0" in target
+            or (_project_root(root) / target).resolve() != path.parent.resolve()
+        ):
+            reasons.append("bundle_locator_mismatch")
+
+    subject_state, subject_reasons = _validate_cache_subjects(
+        metadata["subjects"], root, underspec_dir
+    )
+    reasons.extend(subject_reasons)
+    bundle_context = raw if artifact == "bundle" else None
+    if bundle_context is None and (
+        isinstance(sibling_raw, dict) and sibling_raw.get("schema_version") == "underspec.bundle/v1"
+    ):
+        bundle_context = sibling_raw
+        if metadata["subjects"] != sibling["subjects"]:
+            _, sibling_dependencies = _validate_cache_subjects(
+                sibling["subjects"], root, underspec_dir
+            )
+            reasons.extend(f"sibling_{item}" for item in sibling_dependencies)
+    if bundle_context is not None:
+        bundle_path = path if artifact == "bundle" else sibling_path
+        if (
+            "subjects" not in bundle_context
+            and isinstance(summary_raw, dict)
+            and not _batch_findings_match(bundle_context, summary_raw, bundle_path)
+        ):
+            reasons.append("findings_mismatch")
+        reasons.extend(
+            _operation_witness_reasons(
+                bundle_context,
+                bundle_path,
+                subject_state["loaded"],
+            )
+        )
+    operation = metadata["operation"] or {}
+    if operation.get("name") == "refute" and subject_state["loaded"]:
+        target = subject_state["loaded"][0]
+        if not isinstance(target, Probe) or not any(
+            a.id == operation.get("assertion_id") for a in target.assertions
+        ):
+            reasons.append("operation_assertion_mismatch")
+    raw_subjects = raw.get("subjects")
+    if isinstance(raw_subjects, list) and len(raw_subjects) == len(subject_state["loaded"]):
+        for entry, current in zip(raw_subjects, subject_state["loaded"], strict=True):
+            if (
+                isinstance(current, FormalModel)
+                and operation.get("name") == "compare"
+                and (
+                    entry.get("declared_scope") != "fully_typed_pinned_contract"
+                    or entry.get("source_clauses_digest") != current.source_clauses_digest
+                )
+            ):
+                reasons.append(f"contract_scope_mismatch:{current.id}")
+            if isinstance(current, Probe):
+                if operation.get("name") == "inspect" or "origin_classes" in entry:
+                    classes = sorted(
+                        {
+                            o.kind
+                            for a in (*current.domain_constraints, *current.assertions)
+                            for o in a.origins
+                        }
+                    )
+                    if entry.get("origin_classes") != classes:
+                        reasons.append(f"origin_classes_mismatch:{current.id}")
+                if "anchor" not in entry or entry.get("anchor") != current.anchor:
+                    reasons.append(f"anchor_mismatch:{current.id}")
+                if entry.get("declared_scope") != list(current.declared_scope):
+                    reasons.append(f"scope_mismatch:{current.id}")
+    if metadata["tool_version"] and metadata["tool_version"] != __version__:
+        reasons.append("tool_version_changed")
+    runtime_z3 = _runtime_z3_version()
+    if runtime_z3 is None:
+        reasons.append("solver_version_unverifiable")
+    elif metadata["z3_version"] not in (None, runtime_z3):
+        reasons.append("solver_version_changed")
+
+    if (
+        not underspec_dir.exists()
+        and "subjects" not in raw
+        and raw.get("model_id")
+        and "reading_profile" not in raw
+    ):
+        # Legacy standalone batch bundles record per-Witness pins and the producer version.
+        # Export preserves those fields. They cannot serve an indexed reuse request here.
+        reasons = [
+            r
+            for r in reasons
+            if r not in ("solver_version_changed", f"reading_pin_mismatch:{raw['model_id']}")
+        ]
+    return metadata, subject_state, reasons
+
+
 def _operation_cache_record(
     path: Path,
     raw: Any,
@@ -546,60 +750,7 @@ def _operation_cache_record(
             schema_version="underspec.bundle/v1" if artifact == "bundle" else RESULT_SCHEMA_VERSION,
             reason="invalid_json_object",
         )
-    metadata = _operation_metadata(raw, artifact)
-    reasons = metadata.pop("_reasons")
-    sibling_path = path.parent / ("summary.json" if artifact == "bundle" else "bundle.json")
-    if sibling_path.is_file():
-        sibling_raw = _load_cache_json(sibling_path)
-        sibling_kind = "result" if artifact == "bundle" else "bundle"
-        sibling = _operation_metadata(sibling_raw, sibling_kind)
-        sibling_reasons = sibling.pop("_reasons")
-        reasons.extend(
-            f"sibling_{reason}"
-            for reason in sibling_reasons
-            if reason not in {"missing_tool_version", "missing_solver_versions"}
-        )
-        for field in ("operation", "subjects", "mode", "status", "exit_code", "solver_bounds"):
-            if metadata.get(field) != sibling.get(field):
-                reasons.append(f"{field}_mismatch")
-        if metadata.get("tool_version") != sibling.get("tool_version"):
-            reasons.append("tool_version_mismatch")
-        if metadata.get("z3_version") is None:
-            metadata["z3_version"] = sibling.get("z3_version")
-        if metadata.get("cvc5_version") is None:
-            metadata["cvc5_version"] = sibling.get("cvc5_version")
-    elif artifact == "result":
-        reasons.append("missing_operation_bundle")
-
-    subject_state, subject_reasons = _validate_cache_subjects(
-        metadata["subjects"], root, underspec_dir
-    )
-    reasons.extend(subject_reasons)
-    bundle_context = raw if artifact == "bundle" else None
-    if bundle_context is None and sibling_path.is_file():
-        sibling_raw = _load_cache_json(sibling_path)
-        if (
-            isinstance(sibling_raw, dict)
-            and sibling_raw.get("schema_version") == "underspec.bundle/v1"
-        ):
-            bundle_context = sibling_raw
-    if bundle_context is not None:
-        bundle_path = path if artifact == "bundle" else sibling_path
-        reasons.extend(
-            _operation_witness_reasons(
-                bundle_context,
-                bundle_path,
-                subject_state["loaded"],
-            )
-        )
-    if metadata["tool_version"] and metadata["tool_version"] != __version__:
-        reasons.append("tool_version_changed")
-    runtime_z3 = _runtime_z3_version()
-    if runtime_z3 is None:
-        reasons.append("solver_version_unverifiable")
-    elif metadata["z3_version"] not in (None, runtime_z3):
-        reasons.append("solver_version_changed")
-
+    metadata, subject_state, reasons = validate_operation(path, raw, root, artifact)
     freshness, reuse = _cache_freshness(reasons)
     model_ids = sorted(
         {str(subject.get("id")) for subject in metadata["subjects"] if subject.get("id")}
@@ -655,6 +806,7 @@ def _cache_witness_record(
     raw: Any,
     root: Path,
     underspec_dir: Path,
+    bundles: _Bundles,
 ) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return _unverifiable_cache_record(
@@ -667,18 +819,19 @@ def _cache_witness_record(
     bundle_path = path.parent.parent / "bundle.json"
     bundle_raw = _load_cache_json(bundle_path) if bundle_path.is_file() else None
     if isinstance(bundle_raw, dict) and bundle_raw.get("schema_version") == "underspec.bundle/v1":
-        metadata = _operation_metadata(bundle_raw, "bundle")
-        reasons = metadata.pop("_reasons")
-        reasons.extend(_witness_dependency_reasons(raw, metadata))
-        witness_files = bundle_raw.get("witness_files")
-        if not isinstance(witness_files, dict) or path.relative_to(
-            bundle_path.parent
-        ).as_posix() not in set(witness_files.values()):
+        metadata, subject_state, reasons = _bundle_dependencies(
+            bundles, bundle_path, bundle_raw, root
+        )
+        if not witness_member(path, raw, bundle_path, bundle_raw):
             reasons.append("operation_witness_unreferenced")
     else:
+        summary = _load_cache_json(bundle_path.with_name("summary.json"))
+        subjects = _operation_metadata(summary, "result")["subjects"] or _witness_subjects(
+            raw, underspec_dir
+        )
         metadata = {
             "operation": None,
-            "subjects": _witness_subjects(raw, underspec_dir),
+            "subjects": subjects,
             "mode": "mixed",
             "status": None,
             "exit_code": None,
@@ -690,24 +843,10 @@ def _cache_witness_record(
         }
         reasons = ["operation_lineage_unverifiable"]
 
-    subject_state, subject_reasons = _validate_cache_subjects(
-        metadata["subjects"], root, underspec_dir
-    )
-    reasons.extend(subject_reasons)
-    loaded_subjects = subject_state["loaded"]
-    try:
-        outcome = _replay_cache_witness(loaded_subjects, raw, source_file=str(path))
-        if not outcome.ok or not outcome.digest_match:
-            reasons.append(f"witness_replay_failed:{outcome.message}")
-    except UnderspecError as exc:
-        reasons.append(_diagnostic_reason(exc))
-    if metadata["tool_version"] and metadata["tool_version"] != __version__:
-        reasons.append("tool_version_changed")
-    runtime_z3 = _runtime_z3_version()
-    if runtime_z3 is None:
-        reasons.append("solver_version_unverifiable")
-    elif metadata["z3_version"] not in (None, runtime_z3):
-        reasons.append("solver_version_changed")
+        subject_state, subject_reasons = _validate_cache_subjects(
+            metadata["subjects"], root, underspec_dir
+        )
+        reasons.extend(subject_reasons)
 
     freshness, reuse = _cache_freshness(reasons)
     subjects = metadata["subjects"]
@@ -754,11 +893,55 @@ def _cache_witness_record(
     )
 
 
+def fixture_lineage(
+    metadata: Mapping[str, Any], paths: list[Path], source: Path, root: Path
+) -> dict[str, Any]:
+    """Derive export and lookup expectations from the same validated operation."""
+    operation = metadata["operation"]
+    mode = metadata["mode"]
+    # Older two-Probe comparisons carry a coarse mixed operation label.
+    authority = (
+        "agent_authored"
+        if mode == "probe"
+        else "mixed"
+        if mode == "mixed"
+        else "ratified"
+        if len(paths) == 2
+        else "derived"
+    )
+    project = _project_root(root).resolve()
+    lineage: dict[str, Any] = {
+        "source_locator": source.resolve().relative_to(project).as_posix(),
+        "operation": {
+            "id": operation.get("name", operation.get("id")),
+            "assertion_id": operation.get("assertion_id"),
+        },
+        "mode": mode,
+        "authority": authority,
+        "tool_version": metadata["tool_version"],
+        "solver": {
+            "bounds": metadata["solver_bounds"],
+            "z3_version": metadata["z3_version"],
+            "cvc5_version": metadata["cvc5_version"],
+        },
+    }
+    locators = [p.resolve().relative_to(project).as_posix() for p in paths]
+    if len(locators) == 1:
+        lineage["model_locator"] = locators[0]
+    else:
+        lineage["subjects"] = [
+            {"role": role, "locator": locator}
+            for role, locator in zip(("left", "right"), locators, strict=True)
+        ]
+    return lineage
+
+
 def _fixture_cache_record(
     path: Path,
     raw: Any,
     root: Path,
     underspec_dir: Path,
+    bundles: _Bundles,
 ) -> dict[str, Any]:
     if not isinstance(raw, dict):
         return _unverifiable_cache_record(
@@ -775,69 +958,59 @@ def _fixture_cache_record(
     subject_state, subject_reasons = _validate_cache_subjects(subjects, root, underspec_dir)
     reasons.extend(subject_reasons)
     loaded = subject_state["loaded"]
-    try:
-        if len(subjects) not in {1, 2} or len(loaded) != len(subjects):
-            reasons.append("fixture_subject_unverifiable")
-        else:
-            validate_fixture(
-                raw,
-                model=loaded if len(loaded) > 1 else loaded[0],
-                base_dir=_project_root(root),
-            )
-    except UnderspecError as exc:
-        reasons.append(_diagnostic_reason(exc))
-
+    expected_lineage = None
     if isinstance(origin, dict):
-        source_locator = origin.get("source_locator")
-        source_sha = origin.get("source_witness_sha256")
-        source_path = _resolve_local_locator(source_locator, root)
-        if source_path is None:
+        source_path = _resolve_local_locator(origin.get("source_locator"), root)
+        if (
+            source_path is None
+            or source_path.parent.name != "witnesses"
+            or not source_path.is_relative_to((underspec_dir / "out").resolve())
+        ):
             reasons.append("source_witness_locator_unverifiable")
         elif not source_path.is_file():
             reasons.append("source_witness_missing")
         else:
             source_raw = _load_cache_json(source_path)
+            bundle_path = source_path.parent.parent / "bundle.json"
+            bundle = _load_cache_json(bundle_path)
             if not isinstance(source_raw, dict):
                 reasons.append("source_witness_unverifiable")
-            elif sha256_json(source_raw) != source_sha:
+            elif sha256_json(source_raw) != origin.get(
+                "source_witness_sha256"
+            ) or source_raw != raw.get("source_witness"):
                 reasons.append("source_witness_sha256_changed")
-            source_bundle = source_path.parent.parent / "bundle.json"
-            if source_bundle.is_file():
-                bundle_raw = _load_cache_json(source_bundle)
-                if isinstance(bundle_raw, dict):
-                    expected = _operation_metadata(bundle_raw, "bundle")
-                    expected_reasons = expected.pop("_reasons")
-                    reasons.extend(expected_reasons)
-                    expected_operation = expected.get("operation")
-                    actual_operation = origin.get("operation")
-                    if (
-                        not isinstance(expected_operation, dict)
-                        or not isinstance(actual_operation, dict)
-                        or expected_operation.get("id", expected_operation.get("name"))
-                        != actual_operation.get("id")
-                        or expected_operation.get("assertion_id")
-                        != actual_operation.get("assertion_id")
-                    ):
-                        reasons.append("operation_identity_mismatch")
-                    if expected.get("mode") != origin.get("mode"):
-                        reasons.append("operation_mode_mismatch")
-                    if expected.get("solver_bounds") != origin.get("solver", {}).get("bounds"):
-                        reasons.append("solver_bounds_mismatch")
-                    if expected.get("z3_version") != origin.get("solver", {}).get("z3_version"):
-                        reasons.append("solver_version_mismatch")
-                    if expected.get("cvc5_version") != origin.get("solver", {}).get("cvc5_version"):
-                        reasons.append("solver_version_mismatch")
-                    if expected.get("tool_version") != origin.get("tool", {}).get("version"):
-                        reasons.append("tool_version_mismatch")
-                    expected_pins = expected.get("pins")
-                    actual_pins = {
-                        "reading_pin": origin.get("reading_pin"),
-                        "observer_pin": origin.get("observer_pin"),
-                    }
-                    if not _pins_contained(expected_pins, actual_pins):
-                        reasons.append("pins_mismatch")
+            if not isinstance(bundle, dict):
+                reasons.append(
+                    "operation_lineage_unverifiable"
+                    if bundle_path.exists()
+                    else "operation_bundle_missing"
+                )
             else:
-                reasons.append("operation_lineage_unverifiable")
+                metadata, state, failures = _bundle_dependencies(bundles, bundle_path, bundle, root)
+                reasons.extend(failures)
+                if not isinstance(source_raw, dict) or not witness_member(
+                    source_path, source_raw, bundle_path, bundle
+                ):
+                    reasons.append("operation_witness_unreferenced")
+                if not failures:
+                    expected_lineage = fixture_lineage(metadata, state["paths"], source_path, root)
+                    for field in ("mode", "authority", "operation", "solver", "tool_version"):
+                        actual = origin.get(field)
+                        if field == "tool_version":
+                            tool = origin.get("tool")
+                            actual = tool.get("version") if isinstance(tool, dict) else None
+                        if actual != expected_lineage[field]:
+                            reasons.append(f"fixture_{field}_mismatch")
+    try:
+        if len(subjects) not in {1, 2} or len(loaded) != len(subjects):
+            reasons.append("fixture_subject_unverifiable")
+        else:
+            validate_fixture(
+                raw, model=loaded, base_dir=_project_root(root), expected_lineage=expected_lineage
+            )
+    except UnderspecError as exc:
+        reasons.append(_diagnostic_reason(exc))
+
     solver = origin.get("solver") if isinstance(origin, dict) else None
     runtime_z3 = _runtime_z3_version()
     if not isinstance(solver, dict) or not solver.get("z3_version"):
@@ -892,6 +1065,201 @@ def _fixture_cache_record(
     )
 
 
+def _comparison_reasons(
+    raw: Mapping[str, Any], operation: Mapping[str, Any], subjects: list[dict[str, Any]]
+) -> list[str]:
+    from underspec.compare import comparison_pins_digest, comparison_relation, relation_claim
+
+    if [s.get("role") for s in subjects] != ["left", "right"]:
+        return ["comparison_roles_unverifiable"]
+    reasons = []
+    for subject in subjects:
+        role = subject["role"]
+        if (
+            not isinstance(subject.get("digest"), str)
+            or not isinstance(subject.get("reading_pin"), dict)
+            or not isinstance(subject.get("observer_pin"), str)
+            or not subject["observer_pin"]
+        ):
+            return [f"comparison_pins_unverifiable:{role}"]
+        is_probe = subject.get("schema_version") == PROBE_SCHEMA_VERSION
+        if subject.get("mode") != ("probe" if is_probe else "contract") or subject.get(
+            "authority"
+        ) != ("agent_authored" if is_probe else "ratified"):
+            reasons.append(f"subject_authority_mismatch:{role}")
+    if comparison_pins_digest(subjects) != operation.get("pins_digest"):
+        reasons.append("operation_pin_mismatch")
+    probes = sum(s.get("schema_version") == PROBE_SCHEMA_VERSION for s in subjects)
+    mode = ("contract", "mixed", "probe")[probes]
+    # The original semantic writer marked a Probe-only pair mixed at operation level.
+    allowed = (("ratified",), ("mixed",), ("agent_authored", "mixed"))[probes]
+    if (
+        operation.get("mode") != mode
+        or operation.get("authority") not in allowed
+        or raw.get("mode", mode) != mode
+    ):
+        reasons.append("comparison_authority_mismatch")
+    relation = operation.get("relation")
+    if (
+        operation.get("query") != "semantic_relation"
+        or operation.get("assertion_id") is not None
+        or relation
+        not in ("equivalent", "left_refines_right", "right_refines_left", "overlapping", "disjoint")
+        or raw.get("relation") != relation
+        or raw.get("exit_code") != (0 if relation == "equivalent" else 10)
+        or operation.get("claim")
+        != (f"{relation}_within_declared_probe_scope" if probes else relation_claim(relation))
+    ):
+        reasons.append("comparison_relation_mismatch")
+    if raw.get("schema_version") == "underspec.bundle/v1":
+        evidence = raw.get("evidence")
+        if not isinstance(evidence, dict):
+            return [*reasons, "comparison_evidence_unverifiable"]
+        for field in ("z3_version", "cvc5_version"):
+            if raw.get(field) != evidence.get(field):
+                reasons.append("solver_version_mismatch")
+        queries = evidence.get("queries")
+        if (
+            not isinstance(queries, list)
+            or len(queries) != 3
+            or not all(isinstance(q, dict) for q in queries)
+        ):
+            return [*reasons, "comparison_queries_unverifiable"]
+        for q in queries:
+            cross = "unsat" if q.get("status") == "unsat" and raw.get("cvc5_version") else None
+            if q.get("reason") is not None or q.get("cross_check_status") != cross:
+                return [*reasons, "comparison_queries_unverifiable"]
+        statuses = {str(q.get("name")): str(q.get("status")) for q in queries}
+        kinds = ("left_only", "right_only", "overlap")
+        left, right, overlap = (statuses.get("compare_" + k, "") for k in kinds)
+        if any(status not in ("sat", "unsat") for status in (left, right, overlap)):
+            return [*reasons, "comparison_queries_unverifiable"]
+
+        if relation != comparison_relation(left, right, overlap):
+            reasons.append("comparison_relation_mismatch")
+        expected = sorted(
+            "comparison_" + k
+            for k in kinds
+            if statuses["compare_" + k] == "sat" and relation != "equivalent"
+        )
+        witnesses = evidence.get("witnesses")
+        if (
+            not isinstance(witnesses, list)
+            or not all(isinstance(w, dict) for w in witnesses)
+            or raw.get("findings")
+            != [{"kind": w.get("kind"), "witness_ids": [w.get("witness_id")]} for w in witnesses]
+            or sorted(str(w.get("kind")) for w in witnesses) != expected
+            or not isinstance(raw.get("witness_files", {}), dict)
+            or sorted(str(w.get("witness_id")) for w in witnesses)
+            != sorted(raw.get("witness_files", {}))
+            or operation.get("portable_witness") is not bool(expected)
+            or evidence.get("replay_plans")
+            != [
+                {"witness_id": w.get("witness_id"), "plan": w.get("replay_plan")} for w in witnesses
+            ]
+        ):
+            reasons.append("comparison_witness_mismatch")
+    return reasons
+
+
+def _valid_solver_bounds(bounds: Mapping[str, Any]) -> bool:
+    if set(bounds) != set(SolverConfig().to_metadata()):
+        return False
+    for key, value in bounds.items():
+        if key == "cross_check":
+            if value not in (None, "cvc5"):
+                return False
+        elif key == "max_seconds":
+            if (
+                type(value) not in (int, float)
+                or value <= 0
+                or (isinstance(value, float) and not math.isfinite(value))
+            ):
+                return False
+        elif type(value) is not int or value < (0 if "seed" in key else 1):
+            return False
+    return True
+
+
+def _probe_operation_reasons(
+    raw: Mapping[str, Any], operation: Mapping[str, Any], subject: Mapping[str, Any]
+) -> list[str]:
+    reasons = []
+    if (
+        operation.get("mode", "probe") != "probe"
+        or raw.get("mode", "probe") != "probe"
+        or operation.get("authority", "agent_authored") != "agent_authored"
+    ):
+        reasons.append("probe_authority_mismatch")
+    if (
+        "role" in subject
+        or subject.get("observer_pin") is not None
+        or subject.get("reading_pin", {}) != {}
+    ):
+        reasons.append("probe_binding_mismatch")
+    name = operation.get("name")
+    code = raw.get("exit_code")
+    if name == "refute":
+        allowed = {"assertion_id"}
+        if not isinstance(operation.get("assertion_id"), str):
+            reasons.append("operation_assertion_mismatch")
+        claim = (
+            "named_assertion_refuted_in_declared_probe_scope"
+            if code
+            else "no_counterexample_to_named_assertion_in_declared_probe_scope"
+        )
+        kind = "assertion_counterexample"
+    elif name == "inspect" and operation.get("query") == "totality":
+        allowed = {"query", "totality_tier"}
+        if operation.get("totality_tier") not in ("tier1", "tier2", "tier3"):
+            reasons.append("totality_tier_unverifiable")
+        claim = (
+            "probe_totality_finding" if code else "no_totality_hole_found_in_declared_probe_scope"
+        )
+        kind = "totality_hole"
+    elif name == "inspect" and operation.get("query") == "mus":
+        allowed = {"query", "portable_witness"}
+        if operation.get("portable_witness") is not False:
+            reasons.append("operation_witness_mismatch")
+        claim = "minimal_conflict_core_found" if code else "no_unsat_core_found_in_declared_scope"
+        kind = "minimal_unsat_core"
+    else:
+        return [*reasons, "operation_identity_unverifiable"]
+    if set(operation) - {"name", "mode", "authority", "claim"} - allowed:
+        reasons.append("operation_identity_mismatch")
+    if code not in (0, 10):
+        return reasons
+    if operation.get("claim") != claim:
+        reasons.append("operation_claim_mismatch")
+    findings = raw.get("findings")
+    if not isinstance(findings, list) or len(findings) != int(code == 10):
+        return [*reasons, "operation_findings_mismatch"]
+    for f in findings:
+        if (
+            not isinstance(f, dict)
+            or f.get("kind") != kind
+            or f.get("permitted") is not False
+            or f.get("permitted_by") != []
+            or f.get("observer_id") is not None
+        ):
+            return [*reasons, "operation_findings_mismatch"]
+        ids = f.get("witness_ids")
+        count = f.get("total_count")
+        bounds = raw.get("solver_params", raw.get("solver_policy"))
+        if not isinstance(bounds, dict) or not _valid_solver_bounds(bounds):
+            return [*reasons, "solver_bounds_mismatch"]
+        expected_count = 0 if kind == "minimal_unsat_core" else 1
+        if kind == "totality_hole" and operation.get("totality_tier") == "tier1":
+            if type(count) is not int or count < 1 or f.get("count_is_exact") is not True:
+                return [*reasons, "operation_findings_mismatch"]
+            expected_count = min(count, bounds["max_witnesses_per_group"])
+        elif count != 1:
+            reasons.append("operation_findings_mismatch")
+        if not isinstance(ids, list) or len(ids) != expected_count:
+            reasons.append("witness_index_mismatch")
+    return reasons
+
+
 def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
     reasons: list[str] = []
     if not isinstance(raw, dict):
@@ -911,8 +1279,19 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
     expected_schema = "underspec.bundle/v1" if artifact == "bundle" else RESULT_SCHEMA_VERSION
     if raw.get("schema_version") != expected_schema:
         reasons.append("schema_version_mismatch")
+    code = raw.get("exit_code")
+    if (
+        type(code) is not int
+        or code not in (0, 10)
+        or raw.get("status") not in (("no_finding", "clean") if code == 0 else ("findings",))
+        or raw.get("incomplete_reasons")
+        or raw.get("errors")
+    ):
+        reasons.append("operation_incomplete")
     operation = raw.get("operation")
     if not isinstance(operation, dict):
+        if "subjects" in raw:
+            reasons.append("operation_identity_unverifiable")
         operation = {
             "id": raw.get("command") if isinstance(raw.get("command"), str) else "check",
             "assertion_id": None,
@@ -942,6 +1321,79 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
             ]
     if not subjects:
         reasons.append("missing_subjects")
+    if isinstance(subjects_raw, list):
+        if any(
+            isinstance(entry, dict)
+            and "model_ast_digest" in entry
+            and entry.get("digest") != entry["model_ast_digest"]
+            for entry in subjects_raw
+        ):
+            reasons.append("subject_digest_mismatch")
+        if any(
+            key in operation
+            for key in ("subject_digests", "observer_pins", "reading_pins", "operation_pin_digest")
+        ):
+            reasons.append("operation_pin_mismatch")
+        if len(subjects_raw) != len(subjects):
+            reasons.append("subject_identity_unverifiable")
+        name = operation.get("name", operation.get("id"))
+        if name != "check" and "name" not in operation:
+            reasons.append("operation_identity_unverifiable")
+        if (
+            any(
+                field in part
+                for part in (raw, *subjects_raw)
+                if isinstance(part, dict)
+                for field in (
+                    "approved",
+                    "selected_side",
+                    "owner_decided",
+                    "ratified",
+                    "trust_gate",
+                )
+            )
+            or "authority" in raw
+        ):
+            reasons.append("operation_authority_mismatch")
+        if name == "compare":
+            if raw.get("reading_profile") != {}:
+                reasons.append("comparison_reading_profile_mismatch")
+            if "solver_policy" not in raw or (artifact == "bundle" and "solver_params" not in raw):
+                reasons.append("solver_bounds_mismatch")
+            if set(operation) != {
+                "name",
+                "query",
+                "claim",
+                "relation",
+                "mode",
+                "authority",
+                "pins_digest",
+                "portable_witness",
+            }:
+                reasons.append("operation_identity_mismatch")
+            reasons.extend(_comparison_reasons(raw, operation, subjects))
+        elif (
+            len(subjects) != 1
+            or name not in ("inspect", "refute", "check")
+            or (name == "inspect" and operation.get("query") not in ("mus", "totality"))
+        ):
+            reasons.append("operation_identity_unverifiable")
+        elif subjects[0].get("schema_version") == PROBE_SCHEMA_VERSION:
+            reasons.extend(_probe_operation_reasons(raw, operation, subjects[0]))
+        if ("command" in raw and raw["command"] != name) or (
+            "id" in operation and operation["id"] != name
+        ):
+            reasons.append("operation_identity_mismatch")
+        if "solver_params" in raw and canonical_json(
+            raw.get("solver_policy", raw["solver_params"])
+        ) != canonical_json(raw["solver_params"]):
+            reasons.append("solver_bounds_mismatch")
+        if any(sub.get("mode") == "probe" for sub in subjects) and (
+            raw.get("full_spec_clean_eligible")
+            or raw.get("clean_scope")
+            or raw.get("status") == "clean"
+        ):
+            reasons.append("probe_authority_mismatch")
     operation = (
         {
             key: operation[key]
@@ -982,6 +1434,15 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
     if cvc5_version is not None and not isinstance(cvc5_version, str):
         reasons.append("invalid_solver_version")
         cvc5_version = None
+    if any(sub.get("schema_version") == PROBE_SCHEMA_VERSION for sub in subjects) or (
+        operation and operation.get("name") == "compare"
+    ):
+        if not _valid_solver_bounds(solver_bounds):
+            reasons.append("solver_bounds_mismatch")
+        if artifact == "bundle" and (solver_bounds.get("cross_check") == "cvc5") != bool(
+            cvc5_version
+        ):
+            reasons.append("solver_version_mismatch")
     pins = {
         "reading_pins": {
             str(subject.get("role") or subject.get("id") or index): dict(
@@ -1014,14 +1475,20 @@ def _operation_metadata(raw: Any, artifact: str) -> dict[str, Any]:
 
 def _operation_mode(raw: Mapping[str, Any]) -> str:
     operation = raw.get("operation")
-    if isinstance(operation, dict) and operation.get("mode") in _MODES:
+    if (
+        isinstance(operation, dict)
+        and isinstance(operation.get("mode"), str)
+        and operation.get("mode") in _MODES
+    ):
         return str(operation["mode"])
     subjects = raw.get("subjects")
     if isinstance(subjects, list):
         modes = {
             subject.get("mode")
             for subject in subjects
-            if isinstance(subject, dict) and subject.get("mode") in _MODES
+            if isinstance(subject, dict)
+            and isinstance(subject.get("mode"), str)
+            and subject.get("mode") in _MODES
         }
         if modes == {"probe"}:
             return "probe"
@@ -1059,6 +1526,7 @@ def _validate_cache_subjects(
     root: Path,
     underspec_dir: Path,
 ) -> tuple[dict[str, Any], list[str]]:
+    paths: list[Path] = []
     loaded: list[Probe | FormalModel] = []
     source_clauses: set[str] = set()
     reasons: list[str] = []
@@ -1066,22 +1534,35 @@ def _validate_cache_subjects(
         schema_version = subject.get("schema_version")
         subject_id = subject.get("id")
         digest = subject.get("digest")
-        if not isinstance(subject_id, str) or not isinstance(digest, str):
+        if not isinstance(subject_id, str) or "\0" in subject_id or not isinstance(digest, str):
             reasons.append("subject_identity_unverifiable")
             continue
-        current, resolution = _resolve_cache_subject(
+        path, resolution = _resolve_subject_path(
             schema_version, subject_id, subject.get("locator"), root, underspec_dir
         )
         if resolution:
             reasons.append(f"{resolution}:{subject_id}")
             continue
-        if current is None:
+        if path is None:
+            reasons.append(f"subject_unverifiable:{subject_id}")
+            continue
+        try:
+            current: Probe | FormalModel = (
+                load_probe_file(path)
+                if schema_version == PROBE_SCHEMA_VERSION
+                else load_model_file(path)
+            )
+        except (UnderspecError, OSError, UnicodeError):
+            reasons.append(f"subject_unverifiable:{subject_id}")
+            continue
+        if current.id != subject_id:
             reasons.append(f"subject_unverifiable:{subject_id}")
             continue
         if current.model_ast_digest != digest:
             reasons.append(f"subject_digest_changed:{subject_id}")
             continue
         loaded.append(current)
+        paths.append(path)
         if isinstance(current, FormalModel):
             source_clauses.update(clause.id for clause in current.clauses)
             expected_source_digest = subject.get("source_clauses_digest")
@@ -1092,7 +1573,7 @@ def _validate_cache_subjects(
                 reasons.append(f"source_clauses_digest_changed:{subject_id}")
             drift = _check_index_prose_drift(
                 current,
-                base_dir=underspec_dir / current.id,
+                base_dir=path.parent,
                 expected_source_file_sha256=None,
             )
             reasons.extend(f"source_{item.kind}:{item.clause_id}" for item in drift.clause_drifts)
@@ -1101,13 +1582,14 @@ def _validate_cache_subjects(
             if subject.get("authority") == "ratified":
                 reasons.extend(_validate_ratified_cache_subject(current, subject, root))
         else:
-            source_clauses.update(
-                origin.id
-                for assertion in (*current.domain_constraints, *current.assertions)
-                for origin in assertion.origins
-                if origin.kind == "source_clause"
-            )
+            clauses, dependencies = _probe_dependencies(current, path, root)
+            source_clauses.update(clauses)
+            reasons.extend(f"{reason}:{subject_id}" for reason in dependencies)
+            if subject.get("mode") != "probe" or subject.get("authority") != "agent_authored":
+                reasons.append(f"probe_authority_mismatch:{subject_id}")
         reading_pin = subject.get("reading_pin")
+        if not isinstance(reading_pin, dict) and "reading_pin" in subject:
+            reasons.append(f"reading_pin_mismatch:{subject_id}")
         if isinstance(reading_pin, dict):
             if isinstance(current, Probe):
                 if reading_pin:
@@ -1118,65 +1600,78 @@ def _validate_cache_subjects(
                     for group in current.competing_readings
                 }
                 if set(reading_pin) != set(groups) or any(
-                    reading_pin.get(group_id) not in allowed for group_id, allowed in groups.items()
+                    not isinstance(reading_pin.get(group_id), str)
+                    or reading_pin.get(group_id) not in allowed
+                    for group_id, allowed in groups.items()
                 ):
                     reasons.append(f"reading_pin_mismatch:{subject_id}")
         observer_pin = subject.get("observer_pin")
-        if (
-            isinstance(current, FormalModel)
-            and observer_pin not in (None, "identity")
-            and observer_pin not in {observer.id for observer in current.observers}
+        if observer_pin not in (None, "identity") and (
+            not isinstance(observer_pin, str)
+            or isinstance(current, Probe)
+            or observer_pin not in {observer.id for observer in current.observers}
         ):
             reasons.append(f"observer_pin_mismatch:{subject_id}")
-    return {"loaded": loaded, "source_clauses": sorted(source_clauses)}, sorted(set(reasons))
+    return {"loaded": loaded, "paths": paths, "source_clauses": sorted(source_clauses)}, sorted(
+        set(reasons)
+    )
 
 
-def _resolve_cache_subject(
+def _resolve_subject_path(
     schema_version: Any,
     subject_id: str,
     locator: Any,
     root: Path,
     underspec_dir: Path,
-) -> tuple[Probe | FormalModel | None, str | None]:
-    if isinstance(locator, str):
-        path = _resolve_local_locator(locator, root)
-        if path is None:
-            return None, "subject_locator_unverifiable"
-        try:
-            path.relative_to(_project_root(root))
-        except ValueError:
-            return None, "subject_locator_unverifiable"
+) -> tuple[Path | None, str | None]:
+    """A stored locator must agree with unique canonical discovery, never bypass it."""
+    if not underspec_dir.exists() and schema_version in (
+        MODEL_SCHEMA_VERSION,
+        PROBE_SCHEMA_VERSION,
+    ):
+        # An explicit CLI export may have adjacent subjects instead of a Knowledge Index.
+        choices = []
+        for candidate in root.glob("*.json"):
+            if candidate.resolve().is_relative_to(root.resolve()):
+                item = _load_cache_json(candidate)
+                if (
+                    isinstance(item, dict)
+                    and item.get("schema_version") == schema_version
+                    and item.get("id") == subject_id
+                ):
+                    choices.append(candidate)
+        if len(choices) != 1:
+            return None, "subject_ambiguous_unverifiable" if choices else "subject_missing"
+        path = choices[0]
     elif schema_version == MODEL_SCHEMA_VERSION:
+        if Path(subject_id).name != subject_id or subject_id in ("", ".", ".."):
+            return None, "subject_locator_unverifiable"
         path = underspec_dir / subject_id / "model.json"
     elif schema_version == PROBE_SCHEMA_VERSION:
-        candidates = sorted(
-            (
-                item
-                for item in underspec_dir.rglob("*.json")
-                if "probes" in item.relative_to(underspec_dir).parts[:-1]
-            ),
-            key=lambda item: item.as_posix(),
-        )
-        matches: list[Path] = []
-        for candidate in candidates:
+        matches = []
+        for candidate in underspec_dir.rglob("*.json"):
+            parts = candidate.relative_to(underspec_dir).parts
+            if parts[0] == "out" or "probes" not in parts[:-1]:
+                continue
+            if not candidate.resolve().is_relative_to(underspec_dir.resolve()):
+                continue
             raw = _load_cache_json(candidate)
             if isinstance(raw, dict) and raw.get("id") == subject_id:
                 matches.append(candidate)
         if not matches:
             return None, "subject_missing"
-        if len(matches) > 1:
-            return None, "subject_ambiguous"
+        if len(matches) != 1:
+            return None, "subject_ambiguous_unverifiable"
         path = matches[0]
     else:
         return None, "subject_schema_unverifiable"
+    if not path.resolve().is_relative_to(_project_root(root).resolve()):
+        return None, "subject_locator_unverifiable"
+    if locator is not None and _resolve_local_locator(locator, root) != path.resolve():
+        return None, "subject_locator_unverifiable"
     if not path.is_file():
         return None, "subject_missing"
-    try:
-        if schema_version == MODEL_SCHEMA_VERSION:
-            return load_model_file(path), None
-        return load_probe_file(path), None
-    except UnderspecError:
-        return None, "subject_unverifiable"
+    return path, None
 
 
 def _validate_ratified_cache_subject(
@@ -1185,7 +1680,11 @@ def _validate_ratified_cache_subject(
     root: Path,
 ) -> list[str]:
     reasons: list[str] = []
-    decisions_path = _underspec_dir(root) / model.id / "decisions.json"
+    decisions_path = (
+        _underspec_dir(root) / model.id if _underspec_dir(root).exists() else root
+    ) / "decisions.json"
+    if not decisions_path.resolve().is_relative_to(_project_root(root).resolve()):
+        return ["ratified_decisions_unverifiable"]
     if not decisions_path.is_file():
         return ["ratified_decisions_missing"]
     try:
@@ -1216,7 +1715,7 @@ def _replay_cache_witness(
 ) -> ReplayOutcome:
     witness = dict(raw)
     kind = witness.get("kind")
-    if kind in _COMPARISON_WITNESS_KINDS:
+    if isinstance(kind, str) and kind in _COMPARISON_WITNESS_KINDS:
         if len(subjects) != 2:
             raise _index_error(
                 "subject_unverifiable",
@@ -1245,6 +1744,41 @@ def _replay_cache_witness(
     return replay_witness(model, witness, source_file=source_file)
 
 
+def witness_member(
+    path: Path, raw: Mapping[str, Any], bundle_path: Path, bundle: Mapping[str, Any]
+) -> bool:
+    files = bundle.get("witness_files")
+    key = raw.get("witness_id")
+    return (
+        isinstance(files, dict)
+        and isinstance(key, str)
+        and files.get(key) == path.relative_to(bundle_path.parent).as_posix()
+    )
+
+
+def _batch_findings_match(
+    bundle: Mapping[str, Any], summary: Mapping[str, Any], path: Path
+) -> bool:
+    """Batch v1 summarizes at most three concrete Witnesses per group."""
+    groups = bundle.get("findings")
+    files = bundle.get("witness_files")
+    if not isinstance(groups, list) or not isinstance(files, dict):
+        return False
+    projected = []
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("witness_ids"), list):
+            return False
+        sample: list[Any] = []
+        for key in group["witness_ids"]:
+            if not isinstance(key, str) or key not in files or Path(key).name != key or "\0" in key:
+                return False
+            if len(sample) < 3:
+                sample.append(_load_cache_json(path.parent / "witnesses" / f"{key}.json"))
+        fields = {k: v for k, v in group.items() if k not in ("witness_ids", "reading_profile")}
+        projected.append({**fields, "sample_witnesses": sample})
+    return canonical_json(projected) == canonical_json(summary.get("findings"))
+
+
 def _operation_witness_reasons(
     bundle: Mapping[str, Any],
     bundle_path: Path,
@@ -1252,16 +1786,52 @@ def _operation_witness_reasons(
 ) -> list[str]:
     witness_files = bundle.get("witness_files")
     if witness_files is None:
-        return []
+        witness_files = {}
     if not isinstance(witness_files, dict):
         return ["witness_index_unverifiable"]
     metadata = _operation_metadata(bundle, "bundle")
     reasons: list[str] = []
+    operation = metadata["operation"] or {}
+    expected: dict[str, str] = {}
+    if operation.get("name") in ("refute", "compare", "inspect"):
+        findings = bundle.get("findings")
+        if not isinstance(findings, list):
+            return ["findings_unverifiable"]
+        for finding in findings:
+            if not isinstance(finding, dict) or not isinstance(finding.get("witness_ids"), list):
+                return ["findings_unverifiable"]
+            for key in finding["witness_ids"]:
+                if not isinstance(key, str) or key in expected:
+                    return ["witness_index_unverifiable"]
+                expected[key] = str(finding.get("kind"))
+        if set(expected) != set(witness_files) or (
+            bundle.get("exit_code") == 10 and not expected and operation.get("query") != "mus"
+        ):
+            reasons.append("witness_index_mismatch")
+        if bool(findings) != (bundle.get("exit_code") == 10):
+            reasons.append("findings_mismatch")
     for witness_id, relative in sorted(witness_files.items()):
         if not isinstance(witness_id, str) or not isinstance(relative, str):
             reasons.append("witness_index_unverifiable")
             continue
+        if (
+            "subjects" in bundle or "reading_profile" in bundle
+        ) and relative != f"witnesses/{witness_id}.json":
+            reasons.append(f"witness_identity_mismatch:{witness_id}")
+        if (
+            Path(relative).parent != Path("witnesses")
+            or Path(relative).as_posix() != relative
+            or Path(witness_id).name != witness_id
+            or not witness_id
+            or "\0" in relative
+            or "\0" in witness_id
+        ):
+            reasons.append(f"witness_locator_unverifiable:{witness_id}")
+            continue
         path = (bundle_path.parent / relative).resolve()
+        if path != bundle_path.parent.resolve() / relative:
+            reasons.append(f"witness_locator_unverifiable:{witness_id}")
+            continue
         try:
             path.relative_to(bundle_path.parent.resolve())
         except ValueError:
@@ -1277,7 +1847,36 @@ def _operation_witness_reasons(
         if raw.get("witness_id") != witness_id:
             reasons.append(f"witness_identity_mismatch:{witness_id}")
             continue
-        reasons.extend(_witness_dependency_reasons(raw, metadata))
+        if witness_id in expected and raw.get("kind") != expected[witness_id]:
+            reasons.append(f"witness_kind_mismatch:{witness_id}")
+        if operation.get("name") == "compare":
+            from underspec.compare import comparison_witness_id
+
+            if comparison_witness_id(raw) != witness_id:
+                reasons.append(f"witness_identity_mismatch:{witness_id}")
+            evidence = bundle.get("evidence")
+            if (
+                not isinstance(evidence, dict)
+                or not isinstance(evidence.get("witnesses"), list)
+                or not any(canonical_json(raw) == canonical_json(w) for w in evidence["witnesses"])
+            ):
+                reasons.append(f"witness_content_mismatch:{witness_id}")
+        if "subjects" in bundle:
+            reasons.extend(_witness_dependency_reasons(raw, metadata))
+        elif "reading_profile" in bundle:
+            # Batch checks bind Observers per finding, never globally on the model.
+            groups = bundle.get("findings")
+            if not isinstance(groups, list):
+                return ["findings_unverifiable"]
+            for group in groups:
+                if not isinstance(group, dict) or not isinstance(group.get("witness_ids"), list):
+                    return ["findings_unverifiable"]
+                if witness_id in group["witness_ids"] and (
+                    group.get("kind") != raw.get("kind")
+                    or group.get("observer_id") != raw.get("observer_id")
+                    or group.get("reading_profile") != raw.get("reading_pin")
+                ):
+                    reasons.append(f"finding_binding_mismatch:{witness_id}")
         try:
             outcome = _replay_cache_witness(subjects, raw, source_file=str(path))
             if not outcome.ok or not outcome.digest_match:
@@ -1297,20 +1896,27 @@ def _witness_dependency_reasons(
     reasons: list[str] = []
     raw_reading_pins = raw.get("reading_pins")
     raw_observer_pins = raw.get("observer_pins")
-    if len(subjects) > 1 and (
-        isinstance(raw_reading_pins, dict) and isinstance(raw_observer_pins, dict)
-    ):
-        for subject in subjects:
-            role = str(subject.get("role") or subject.get("id") or "")
-            if raw_reading_pins.get(role) != subject.get("reading_pin", {}):
-                reasons.append(f"reading_pin_mismatch:{role}")
-            if raw_observer_pins.get(role) != subject.get("observer_pin"):
-                reasons.append(f"observer_pin_mismatch:{role}")
-        operation = metadata.get("operation")
-        if isinstance(operation, dict) and raw.get("operation_pin_digest") != operation.get(
-            "pins_digest"
+    if len(subjects) > 1:
+        digests = raw.get("subject_digests")
+        if not all(
+            isinstance(m, dict) and set(m) == {"left", "right"}
+            for m in (raw_reading_pins, raw_observer_pins, digests)
         ):
-            reasons.append("operation_pin_mismatch")
+            return ["witness_bindings_unverifiable"]
+        assert isinstance(digests, dict)
+        assert isinstance(raw_reading_pins, dict)
+        assert isinstance(raw_observer_pins, dict)
+        for subject in subjects:
+            role = str(subject.get("role"))
+            if role not in digests:
+                return ["witness_bindings_unverifiable"]
+            if digests[role] != subject.get("digest"):
+                reasons.append(f"subject_digest_mismatch:{role}")
+            if raw_reading_pins[role] != subject.get("reading_pin"):
+                reasons.append(f"reading_pin_mismatch:{role}")
+            if raw_observer_pins[role] != subject.get("observer_pin"):
+                reasons.append(f"observer_pin_mismatch:{role}")
+        # replay_comparison_witness verifies the independent field-grouped v1 digest.
     elif len(subjects) == 1:
         subject = subjects[0]
         if raw.get("reading_pin", {}) != subject.get("reading_pin", {}):
@@ -1444,29 +2050,13 @@ def _fixture_subjects(raw: Any, origin: Any = None) -> list[dict[str, Any]]:
     return result
 
 
-def _pins_contained(expected: Any, actual: Mapping[str, Any]) -> bool:
-    if not isinstance(expected, dict):
-        return False
-    expected_readings = expected.get("reading_pins", {})
-    expected_observers = expected.get("observer_pins", {})
-    actual_reading = actual.get("reading_pin")
-    actual_observer = actual.get("observer_pin")
-    if isinstance(actual_reading, dict) and "left" in actual_reading:
-        if actual_reading != expected_readings:
-            return False
-    elif actual_reading not in expected_readings.values():
-        return False
-    if isinstance(actual_observer, dict) and "left" in actual_observer:
-        return bool(actual_observer == expected_observers)
-    return bool(actual_observer in expected_observers.values())
-
-
 def _cache_freshness(reasons: list[str]) -> tuple[str, bool]:
     unique = sorted(set(reasons))
     reasons[:] = unique
-    if any("unverifiable" in reason for reason in unique):
+    kinds = [reason.split(":", 1)[0] for reason in unique]
+    if any("unverifiable" in kind for kind in kinds):
         return "unverifiable", False
-    if any("missing" in reason or "ambiguous" in reason for reason in unique):
+    if any("missing" in kind or "ambiguous" in kind for kind in kinds):
         return "missing", False
     if unique:
         return "stale", False
@@ -1475,8 +2065,8 @@ def _cache_freshness(reasons: list[str]) -> tuple[str, bool]:
 
 def _load_cache_json(path: Path) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+    except (OSError, ValueError):
         return None
 
 
@@ -1500,7 +2090,10 @@ def _project_root(root: Path) -> Path:
 def _resolve_local_locator(raw: Any, root: Path) -> Path | None:
     if not isinstance(raw, str) or not raw:
         return None
-    parsed = urlsplit(raw)
+    try:
+        parsed = urlsplit(raw)
+    except ValueError:
+        return None
     if parsed.scheme not in {"", "file"}:
         return None
     if parsed.scheme == "file":
@@ -1509,10 +2102,10 @@ def _resolve_local_locator(raw: Any, root: Path) -> Path | None:
         path = Path(unquote(parsed.path))
     else:
         path = _project_root(root) / Path(unquote(raw))
-    resolved = path.resolve()
     try:
+        resolved = path.resolve()
         resolved.relative_to(_project_root(root).resolve())
-    except ValueError:
+    except (OSError, RuntimeError, ValueError):
         return None
     return resolved
 

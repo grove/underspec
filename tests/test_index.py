@@ -11,14 +11,11 @@ import pytest
 
 from underspec import __version__
 from underspec.cli import main
-from underspec.compare import compare_subjects
 from underspec.drift import normalized_prose_sha256
 from underspec.errors import UnderspecError
 from underspec.fixture import export_fixture
 from underspec.index import lookup_index, query_index, rebuild_index
 from underspec.model import load_model_file, validate_model
-from underspec.probe import load_probe_file
-from underspec.solver import SolverConfig
 from underspec.typesys import sha256_json
 
 
@@ -168,12 +165,11 @@ def _operation_artifacts(
 ) -> tuple[Path, Path]:
     import z3
 
-    bounds = {
-        "random_seed": 0,
-        "timeout_ms": 10_000,
-        "max_seconds": 60.0,
-        "cross_check": None,
-    }
+    from underspec.solver import SolverConfig
+
+    bounds = SolverConfig().to_metadata()
+    if subjects[0]["mode"] == "contract":
+        bounds = {k: bounds[k] for k in ("random_seed", "timeout_ms", "max_seconds", "cross_check")}
     common = {
         "tool_version": __version__,
         "status": "no_finding",
@@ -368,28 +364,7 @@ def test_discovers_cache_records_and_reuses_only_exact_dependencies(
 
     probe = validate_probe(probe_raw)
     out_dir = tmp_path / ".underspec" / "out" / "cache-probe-inspect"
-    subjects = [
-        {
-            "schema_version": "underspec.probe/v1",
-            "id": probe.id,
-            "mode": "probe",
-            "authority": "agent_authored",
-            "digest": probe.probe_digest,
-            "reading_pin": {},
-            "observer_pin": "identity",
-        }
-    ]
-    _operation_artifacts(
-        out_dir,
-        subjects,
-        operation={
-            "name": "inspect",
-            "query": "totality",
-            "mode": "probe",
-            "claim": "no_totality_hole_found_in_declared_probe_scope",
-        },
-        mode="probe",
-    )
+    _run("inspect", probe_path, "totality", "--out", out_dir)
     from underspec import solver
 
     monkeypatch.setattr(
@@ -621,87 +596,26 @@ def test_discovers_fixture_and_reports_missing_unverifiable_cache_dependencies(
 
 
 def test_discovers_replay_verified_mixed_probe_contract_fixture(tmp_path: Path) -> None:
-    import z3
-
-    model_dir, _model_raw = _fixture(tmp_path)
-    model = load_model_file(model_dir / "model.json")
+    model_dir, _ = _fixture(tmp_path)
     probe_path = model_dir / "probes" / "cache-probe.json"
     probe_raw = _probe_raw()
     probe_raw["assertions"][0]["expr"] = "not b.ok"
     _write_json(probe_path, probe_raw)
-    probe = load_probe_file(probe_path)
-    comparison = compare_subjects(
-        probe,
-        model,
-        SolverConfig(max_seconds=10.0),
-        left_reading_pin={},
-        right_reading_pin={},
-    )
-    assert comparison.relation == "disjoint"
-    witness = comparison.comparison.witnesses[0]
     out_dir = tmp_path / ".underspec" / "out" / "mixed-compare"
-    witness_path = out_dir / "witnesses" / f"{witness['witness_id']}.json"
-    _write_json(witness_path, witness)
-    subjects = [
-        {
-            "role": "left",
-            "schema_version": "underspec.probe/v1",
-            "id": probe.id,
-            "mode": "probe",
-            "authority": "agent_authored",
-            "digest": probe.probe_digest,
-            "reading_pin": {},
-            "observer_pin": "identity",
-        },
-        {
-            "role": "right",
-            "schema_version": "underspec.model/v1",
-            "id": model.id,
-            "mode": "contract",
-            "authority": "ratified",
-            "digest": model.model_ast_digest,
-            "source_clauses_digest": model.source_clauses_digest,
-            "reading_pin": {},
-            "observer_pin": "identity",
-        },
-    ]
-    operation = {
-        "id": "compare",
-        "assertion_id": None,
-        "mode": "mixed",
-        "pins_digest": witness["operation_pin_digest"],
-    }
-    _operation_artifacts(
+    _run(
+        "compare",
+        probe_path,
+        model_dir / "model.json",
+        "--right-decisions",
+        model_dir / "decisions.json",
+        "--out",
         out_dir,
-        subjects,
-        operation=operation,
-        mode="mixed",
-        witness_files={witness["witness_id"]: f"witnesses/{witness_path.name}"},
+        code=10,
     )
-    lineage = {
-        "source_locator": f".underspec/out/mixed-compare/witnesses/{witness_path.name}",
-        "subjects": [
-            {"role": "left", "locator": ".underspec/demo/probes/cache-probe.json"},
-            {"role": "right", "locator": ".underspec/demo/model.json"},
-        ],
-        "operation": {"id": "compare", "assertion_id": None},
-        "mode": "mixed",
-        "authority": "mixed",
-        "tool_version": __version__,
-        "solver": {
-            "z3_version": str(z3.get_version_string()),
-            "cvc5_version": None,
-            "bounds": {
-                "random_seed": 0,
-                "timeout_ms": 10_000,
-                "max_seconds": 60.0,
-                "cross_check": None,
-            },
-        },
-    }
-    fixture = export_fixture(probe, witness, right=model, lineage=lineage)
+    witness_path = next((out_dir / "witnesses").glob("*.json"))
     fixture_path = model_dir / "fixtures" / "mixed.fixture.json"
-    _write_json(fixture_path, fixture)
+    _run("fixture", "export", witness_path, "--out", fixture_path)
+    _chain(tmp_path, "/mixed-compare/", 4)
 
     result = lookup_index(tmp_path, {"record_kind": "witness_fixture"}, include_stale=True)
     mixed = next(
@@ -746,3 +660,513 @@ def test_lookup_cli_rebuilds_and_returns_fresh_records(
     assert result["query"] == {"model_id": "demo", "record_kind": "decision_record"}
     assert all(record["freshness"] == "fresh" for record in result["records"])
     assert (tmp_path / ".underspec" / "index.json").is_file()
+
+
+# Exposed development inputs. All operation artifacts except legacy.json use real CLI writers.
+_DATA = Path(__file__).parent / "data" / "lineage"
+
+
+def _seed(root: Path, name: str, *, nested: bool = False) -> Path:
+    prose = "README.md" if name == "archive" else "thumbnail.md"
+    (root / prose).write_bytes((_DATA / prose).read_bytes())
+    directory = root / ".underspec" / ("shared/probes" if nested else "probes")
+    path = directory / f"{name}.json"
+    raw = (_DATA / path.name).read_text()
+    _write_json(path, json.loads(raw.replace("../../", "../../../") if nested else raw))
+    return path
+
+
+def _run(*args: str | Path, code: int = 0) -> None:
+    assert main([str(arg) for arg in args]) == code
+
+
+def _chain(root: Path, part: str, count: int, reason: str = "") -> None:
+    (root / ".underspec/index.json").unlink(missing_ok=True)
+    for diagnostic in (True, False):
+        records = lookup_index(root, {"source_class": "cache"}, include_stale=diagnostic)["records"]
+        rows = [r for r in records if part in r["locator"]]
+        assert len(rows) == (count if diagnostic or not reason else 0), rows
+        for row in rows:
+            assert row["reuse_eligible"] == (not reason), row["freshness_reasons"]
+            if reason:
+                assert any(reason in item for item in row["freshness_reasons"]), row
+
+
+def test_source_drift_reaches_refutation_totality_and_no_finding(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "archive")
+    raw = json.loads(probe.read_text())
+    raw["id"] = "bounded"
+    raw["assertions"][0]["expr"] = "b.rows == 0"
+    raw["assertions"][0]["origins"][0]["text"] = "Candidate returns zero rows."
+    bounded = probe.with_name("bounded.json")
+    _write_json(bounded, raw)
+    out = tmp_path / ".underspec/out"
+    _run("refute", probe, "--assertion", "capacity", "--out", out / "positive", code=10)
+    _run("refute", bounded, "--assertion", "capacity", "--out", out / "negative")
+    _run("inspect", probe, "totality", "--out", out / "totality", code=10)
+    source = tmp_path / "README.md"
+    original = source.read_text()
+    _chain(tmp_path, "/out/", 13)
+    source.write_text(original.replace("Archive export", "Title").replace("\n", "  \r\n"))
+    _chain(tmp_path, "/out/", 13)
+    for edit in (original.replace("eight", "nine"), "\n" + original):
+        source.write_text(edit)
+        _chain(tmp_path, "/out/", 13, "source_clause_changed:limit")
+    source.write_text("short")
+    _chain(tmp_path, "/out/", 13, "source_clause_missing:limit")
+    source.unlink()
+    _chain(tmp_path, "/out/", 13, "source_missing:limit")
+    source.write_text(original)
+    _chain(tmp_path, "/out/", 13)
+    duplicate = probe.with_name("another.json")
+    duplicate.write_bytes(probe.read_bytes())
+    _chain(tmp_path, "/positive/", 3, "subject_ambiguous")
+    duplicate.unlink()
+    probe.unlink()
+    _chain(tmp_path, "/positive/", 3, "subject_missing")
+    _chain(tmp_path, "/negative/", 2)
+
+
+def test_anchor_change_withholds_only_anchored_evidence(tmp_path: Path) -> None:
+    model_dir, model = _fixture(tmp_path)
+    probe = _seed(tmp_path, "archive")
+    raw = json.loads(probe.read_text())
+    raw["id"] = "bound"
+    raw["anchor"] = {"id": "demo", "model_ast_digest": validate_model(model).model_ast_digest}
+    bound = probe.with_name("bound.json")
+    _write_json(bound, raw)
+    for path in (probe, bound):
+        out = tmp_path / ".underspec/out" / path.stem
+        _run("refute", path, "--assertion", "capacity", "--out", out, code=10)
+    _chain(tmp_path, "/bound/", 3)
+    model["obligations"][0]["expr"] = "not b.ok"
+    _write_json(model_dir / "model.json", model)
+    _chain(tmp_path, "/bound/", 3, "anchor_digest_changed:demo")
+    _chain(tmp_path, "/archive/", 3)
+    model_dir.rename(tmp_path / "withdrawn")
+    _chain(tmp_path, "/bound/", 3, "anchor_missing:demo")
+    _chain(tmp_path, "/archive/", 3)
+
+
+def test_incomplete_operation_is_history(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "archive")
+    out = tmp_path / ".underspec/out/timeout"
+    _run("refute", probe, "--assertion", "capacity", "--max-seconds", "1e-9", "--out", out, code=20)
+    _chain(tmp_path, "/timeout/", 2, "operation_incomplete")
+    for reason in ("solver_unknown", "out_of_bounds"):
+        for path in out.glob("*.json"):
+            raw = json.loads(path.read_text())
+            raw.update(status="no_finding", exit_code=0, incomplete_reasons=[reason])
+            _write_json(path, raw)
+        _chain(tmp_path, "/timeout/", 2, "operation_incomplete")
+
+
+def test_probe_domain_origin_and_location(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "archive")
+    raw = json.loads(probe.read_text())
+    origin = deepcopy(raw["assertions"][1]["origins"][0])
+    origin.update(
+        id="domain",
+        file="../../domain%20rule.txt",
+        line_start=1,
+        line_end=1,
+        text="Requests are nonnegative.",
+        sha256=normalized_prose_sha256("Requests are nonnegative."),
+    )
+    raw["domain_constraints"] = [
+        {"id": "valid", "scope": "requests", "expr": "x.n >= 0", "origins": [origin]}
+    ]
+    target = tmp_path / "domain rule.txt"
+    target.write_text(origin["text"])
+    _write_json(probe, raw)
+    out = tmp_path / ".underspec/out/domain"
+    _run("refute", probe, "--assertion", "capacity", "--out", out, code=10)
+    _chain(tmp_path, "/domain/", 3)
+    target.write_bytes(b"\xff")
+    _chain(tmp_path, "/domain/", 3, "source_unverifiable:domain")
+    origin["file"] = "../../../outside.txt"
+    _write_json(probe, raw)
+    _run("refute", probe, "--assertion", "capacity", "--out", out, code=10)
+    _chain(tmp_path, "/domain/", 3, "source_outside_project:domain")
+
+
+def _dispatch(root: Path, *, legacy: bool = False, nested: bool = False) -> Path:
+    left, right = (_seed(root, n, nested=nested) for n in ("urgent", "retry"))
+    out = root / ".underspec/out/dispatch"
+    if legacy:
+        # Unmodified 8b74c508 CLI output with operation authority "mixed" for two Probes.
+        for name, payload in json.loads((_DATA / "legacy.json").read_text()).items():
+            _write_json(out / name, payload)
+    else:
+        _run("compare", left, right, "--out", out, code=10)
+    return out
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_comparison_v1_reuse_and_copied_digest(
+    tmp_path: Path, legacy: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from underspec import solver
+
+    out = _dispatch(tmp_path, legacy=legacy)
+    bundle = json.loads((out / "bundle.json").read_text())
+    operation = bundle["operation"]
+    assert operation["authority"] == ("mixed" if legacy else "agent_authored")
+    witness_digest = bundle["evidence"]["witnesses"][0]["operation_pin_digest"]
+    assert operation["pins_digest"] != witness_digest
+    monkeypatch.setattr(
+        solver.SolverSession, "__init__", lambda *_args, **_kwargs: pytest.fail("lookup solver")
+    )
+    before = {p: p.read_bytes() for p in out.rglob("*.json")}
+    _chain(tmp_path, "/dispatch/", 5)
+    assert all(p.read_bytes() == data for p, data in before.items())
+    for path in out.glob("*.json"):
+        data = json.loads(path.read_text())
+        data["operation"]["pins_digest"] = witness_digest
+        _write_json(path, data)
+    _chain(tmp_path, "/dispatch/", 5, "operation_pin_mismatch")
+
+
+@pytest.mark.parametrize(
+    ("edit", "reason"),
+    [
+        ("observer", "observer_pin_mismatch:left"),
+        ("reading", "reading_pin_mismatch:right"),
+        ("swap", "comparison_roles"),
+        ("duplicate", "comparison_roles"),
+        ("remove", "comparison_roles"),
+        ("hash", "witness_content_mismatch"),
+        ("extra", "witness_bindings"),
+        ("shape", "witness_bindings"),
+        ("map", "witness_index_mismatch"),
+        ("paths", "witness_identity_mismatch"),
+        ("policy", "solver_bounds_mismatch"),
+        ("removed_policy", "solver_bounds_mismatch"),
+        ("profile", "comparison_reading_profile_mismatch"),
+        ("version", "solver_version"),
+        ("subject", "subject_digest_changed"),
+        ("authority", "authority_mismatch"),
+        ("unknown", "comparison_queries"),
+        ("claim", "comparison_relation"),
+    ],
+)
+def test_comparison_chain_tampering(tmp_path: Path, edit: str, reason: str) -> None:
+    out = _dispatch(tmp_path, legacy=True)
+    path = out / "bundle.json"
+    data = json.loads(path.read_text())
+    left, right = data["subjects"]
+    files = data["witness_files"]
+    first, second, _ = files
+    if edit == "observer":
+        left["observer_pin"] = "other"
+    elif edit == "reading":
+        right["reading_pin"] = {"g": "other"}
+    elif edit == "swap":
+        data["subjects"].reverse()
+    elif edit == "duplicate":
+        right["role"] = "left"
+    elif edit == "remove":
+        left.pop("role")
+    elif edit in ("hash", "extra", "shape"):
+        path = out / files[first]
+        data = json.loads(path.read_text())
+        if edit == "hash":
+            data["operation_pin_digest"] = "wrong"
+        elif edit == "extra":
+            data["subject_digests"]["third"] = left["digest"]
+        else:
+            data["reading_pins"] = []
+    elif edit == "map":
+        data.pop("witness_files")
+    elif edit == "paths":
+        files[first], files[second] = files[second], files[first]
+    elif edit == "profile":
+        data["reading_profile"] = {"G": "other"}
+    elif edit == "removed_policy":
+        data.pop("solver_params")
+    elif edit == "policy":
+        data["solver_params"]["timeout_ms"] += 1
+    elif edit == "version":
+        data["z3_version"] = "old"
+    elif edit == "subject":
+        left["digest"] = right["digest"]
+    elif edit == "authority":
+        left["authority"] = "ratified"
+    elif edit == "unknown":
+        data["evidence"]["queries"][0]["status"] = "unknown"
+    else:
+        data["operation"]["claim"] = "clean"
+    _write_json(path, data)
+    _chain(tmp_path, "/dispatch/", 5, reason)
+
+
+def test_same_subject_witnessless_pins(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "urgent")
+    out = tmp_path / ".underspec/out/equivalent"
+    _run("compare", probe, probe, "--out", out)
+    _chain(tmp_path, "/equivalent/", 2)
+    for path in out.glob("*.json"):
+        data = json.loads(path.read_text())
+        data["operation"]["pins_digest"] = "invalid"
+        _write_json(path, data)
+    _chain(tmp_path, "/equivalent/", 2, "operation_pin_mismatch")
+
+
+@pytest.mark.parametrize(("legacy", "nested"), [(False, False), (False, True), (True, False)])
+def test_export_comparison_fixtures_and_revalidate_one_side(
+    tmp_path: Path, legacy: bool, nested: bool
+) -> None:
+    out = _dispatch(tmp_path, legacy=legacy, nested=nested)
+    fixtures = tmp_path / ".underspec/fixtures/dispatch"
+    bundle = out / "bundle.json"
+    _run("fixture", "export", bundle, "--out", fixtures)
+    first = {p: p.read_bytes() for p in fixtures.glob("*.json")}
+    assert len(first) == 3
+    _run("fixture", "export", bundle, "--out", fixtures)
+    for path, content in first.items():
+        assert path.read_bytes() == content
+        origin = json.loads(content)["origin"]
+        assert (origin["mode"], origin["authority"]) == ("probe", "agent_authored")
+        _run("fixture", "validate", path)
+    _chain(tmp_path, "/dispatch/", 8)
+    source = tmp_path / "thumbnail.md"
+    # Both subjects cite the same prose in this pair.
+    source.write_text(source.read_text().replace("two free slots", "three free slots"))
+    _chain(tmp_path, "/dispatch/", 8, "source_clause_changed:C11")
+    _run("fixture", "export", bundle, "--out", tmp_path / "refused", code=2)
+    assert not (tmp_path / "refused").exists()
+    source.unlink()
+    _chain(tmp_path, "/dispatch/", 8, "source_missing:C11")
+    _run("fixture", "validate", next(iter(first)))
+
+
+def test_one_side_drift_and_orphan_comparison(tmp_path: Path) -> None:
+    left, right = (_seed(tmp_path, n) for n in ("urgent", "retry"))
+    right_doc = tmp_path / "right.md"
+    right_doc.write_bytes((tmp_path / "thumbnail.md").read_bytes())
+    right.write_text(right.read_text().replace("thumbnail.md", "right.md"))
+    out = tmp_path / ".underspec/out/pair"
+    _run("compare", left, right, "--out", out, code=10)
+    _run("fixture", "export", out / "bundle.json", "--out", tmp_path / ".underspec/fixtures/pair")
+    _chain(tmp_path, "/pair/", 8)
+    right_doc.unlink()
+    _chain(tmp_path, "/pair/", 8, "source_missing:C11:retry")
+    _chain(tmp_path, "/urgent.json", 1)
+    (out / "bundle.json").unlink()
+    _chain(tmp_path, "/out/pair/", 4, "source_missing:C11:retry")
+
+
+@pytest.mark.parametrize("nested", [True, False])
+def test_real_refutation_fixture_and_anchor(tmp_path: Path, nested: bool) -> None:
+    model_dir, model = _fixture(tmp_path)
+    probe = _seed(tmp_path, "archive", nested=nested)
+    data = json.loads(probe.read_text())
+    data["anchor"] = {"id": "demo", "model_ast_digest": validate_model(model).model_ast_digest}
+    _write_json(probe, data)
+    out = tmp_path / ".underspec/out/capacity"
+    _run("refute", probe, "--assertion", "capacity", "--out", out, code=10)
+    fixture = tmp_path / ".underspec/fixtures/one.fixture.json"
+    for path in [
+        out / "summary.json",
+        out / "bundle.json",
+        next((out / "witnesses").glob("*.json")),
+    ]:
+        _run("fixture", "export", path, "--out", fixture)
+        _run("fixture", "validate", fixture)
+        _chain(tmp_path, "one.fixture", 1)
+    model["obligations"][0]["expr"] = "not b.ok"
+    _write_json(model_dir / "model.json", model)
+    _chain(tmp_path, "one.fixture", 1, "anchor_digest_changed:demo")
+    model_dir.rename(tmp_path / "saved")
+    _chain(tmp_path, "one.fixture", 1, "anchor_missing:demo")
+    _run("fixture", "export", out / "bundle.json", "--out", tmp_path / "refused", code=2)
+    _run("fixture", "validate", fixture)
+
+
+@pytest.mark.parametrize(
+    ("edit", "reason"),
+    [
+        ("mode", "authority_mismatch"),
+        ("authority", "authority_mismatch"),
+        ("operation", "operation_"),
+        ("scope", "scope_mismatch"),
+        ("claim", "claim_mismatch"),
+        ("bounds", "solver_bounds"),
+        ("version", "solver_version"),
+        ("sibling", "solver_bounds"),
+        ("bundle", "operation_lineage"),
+        ("missing", "bundle_missing"),
+        ("map", "witness_index"),
+        ("foreign", "subject_digest_changed"),
+        ("origin", "origin_classes_mismatch"),
+        ("duplicate", "subject_ambiguous"),
+        ("alias", "operation_identity"),
+        ("observer", "probe_binding"),
+        ("role", "probe_binding"),
+        ("pins", "operation_identity"),
+        ("approval", "authority_mismatch"),
+        ("permission", "findings_mismatch"),
+        ("summary", "bundle_locator"),
+        ("absent_summary", "missing_operation_summary"),
+    ],
+)
+def test_refutation_fixture_chain_rejects_tampering(tmp_path: Path, edit: str, reason: str) -> None:
+    probe = _seed(tmp_path, "archive")
+    out = tmp_path / ".underspec/out/capacity"
+    _run("refute", probe, "--assertion", "capacity", "--out", out, code=10)
+    fixture = tmp_path / ".underspec/fixtures/one.fixture.json"
+    bundle = out / "bundle.json"
+    witness = next((out / "witnesses").glob("*.json"))
+    _run("fixture", "export", bundle, "--out", fixture)
+    _chain(tmp_path, "one.fixture", 1)
+    if edit == "bundle":
+        bundle.write_text("{")
+    elif edit == "missing":
+        bundle.unlink()
+    elif edit == "absent_summary":
+        (out / "summary.json").unlink()
+    elif edit == "duplicate":
+        probe.with_name("copy.json").write_bytes(probe.read_bytes())
+    else:
+        for path in out.glob("*.json"):
+            data = json.loads(path.read_text())
+            operation = data["operation"]
+            if edit == "mode":
+                operation["mode"] = "contract"
+            elif edit == "authority":
+                operation["authority"] = "ratified"
+            elif edit == "operation":
+                operation.update(name="inspect", query="totality")
+                data["command"] = "inspect"
+            elif edit == "scope":
+                data["subjects"][0].pop("declared_scope")
+            elif edit == "claim":
+                operation["claim"] = "no_counterexample_to_named_assertion_in_declared_probe_scope"
+            elif edit == "bounds":
+                data["solver_params" if path == bundle else "solver_policy"] = {"timeout_ms": -1}
+            elif edit == "version" and path == bundle:
+                data["cvc5_version"] = "unexpected"
+            elif edit == "sibling" and path != bundle:
+                data["solver_policy"]["timeout_ms"] += 1
+            elif edit == "map" and path == bundle:
+                data["witness_files"] = {}
+            elif edit == "alias":
+                operation["id"] = operation.pop("name")
+                data.pop("witness_files", None)
+            elif edit == "role":
+                data["subjects"][0]["role"] = "right"
+            elif edit == "observer":
+                data["subjects"][0]["observer_pin"] = "identity"
+            elif edit == "pins":
+                operation["pins_digest"] = "wrong"
+            elif edit == "approval":
+                data["authority"] = "ratified"
+            elif edit == "permission":
+                data["findings"][0].update(permitted=True, permitted_by=["owner"])
+            elif edit == "summary" and path != bundle:
+                data["bundle_path"] = ".underspec/out/other"
+            elif edit == "origin":
+                data["subjects"][0]["origin_classes"] = ["source_clause"]
+            elif edit == "foreign":
+                data["subjects"][0]["digest"] = "wrong"
+            _write_json(path, data)
+    _chain(tmp_path, "one.fixture", 1, reason)
+    _run("fixture", "export", witness, "--out", tmp_path / "refused", code=2)
+    assert not (tmp_path / "refused").exists()
+
+
+def test_comparison_content_id_and_exact_file(tmp_path: Path) -> None:
+    out = _dispatch(tmp_path, legacy=True)
+    path = out / "bundle.json"
+    bundle = json.loads(path.read_text())
+    witness = bundle["evidence"]["witnesses"][0]
+    key = witness["witness_id"]
+    source = out / bundle["witness_files"][key]
+    witness["replay_plan"]["strategy"] = "other"
+    _write_json(source, witness)
+    for plan in bundle["evidence"]["replay_plans"]:
+        if plan["witness_id"] == key:
+            plan["plan"] = witness["replay_plan"]
+    _write_json(path, bundle)
+    _chain(tmp_path, "/dispatch/", 5, "witness_identity_mismatch")
+    source.rename(source.with_name("foreign.json"))
+    bundle["witness_files"][key] = "witnesses/foreign.json"
+    _write_json(path, bundle)
+    _chain(tmp_path, "/dispatch/", 5, "witness_identity_mismatch")
+
+
+def test_duplicate_role_keys_are_diagnostic(tmp_path: Path) -> None:
+    out = _dispatch(tmp_path, legacy=True)
+    bundle = out / "bundle.json"
+    bundle.write_text(bundle.read_text().replace('"role":', '"role":"right","role":', 1))
+    assert not lookup_index(tmp_path, {"record_kind": "operation_result"})["count"]
+    _run("fixture", "export", bundle, "--out", tmp_path / "refused", code=2)
+
+
+def test_batch_observer_and_portable_authority(tmp_path: Path) -> None:
+    model_dir, model = _fixture(tmp_path)
+    model["obligations"][0]["expr"] = "b.ok or not b.ok"
+    _write_json(model_dir / "model.json", model)
+    (model_dir / "decisions.json").unlink()
+    out = tmp_path / ".underspec/out/check"
+    fixtures = tmp_path / ".underspec/fixtures/batch"
+    _run("check", model_dir / "model.json", "--out", out, code=10)
+    _run("fixture", "export", out / "bundle.json", "--out", fixtures)
+    _chain(tmp_path, "/batch/", 2)
+    _chain(tmp_path, "/check/", 4)
+    fixture = next(fixtures.glob("*.json"))
+    data = json.loads(fixture.read_text())
+    data["origin"].update(
+        authority="owner_decided", operation={"id": "approve", "assertion_id": None}
+    )
+    data.pop("fixture_id")
+    data["fixture_id"] = sha256_json(data)
+    _write_json(fixture, data)
+    _run("fixture", "validate", fixture, code=2)
+    _chain(tmp_path, fixture.name, 1, "authority")
+    summary = out / "summary.json"
+    data = json.loads(summary.read_text())
+    data["z3_version"] = "0.0"
+    _write_json(summary, data)
+    _chain(tmp_path, "/check/", 4, "solver_version")
+
+
+def test_fixture_typed_claims_and_project_boundary(tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    probe = _seed(root, "archive")
+    out = root / ".underspec/out/capacity"
+    _run("refute", probe, "--assertion", "capacity", "--out", out, code=10)
+    fixture = root / ".underspec/fixtures/one.fixture.json"
+    bundle = out / "bundle.json"
+    _run("fixture", "export", bundle, "--out", fixture)
+    before = fixture.read_bytes()
+    data = json.loads(before)
+    assert data["claims"][0]["expected"] is False
+    data["claims"][0]["expected"] = 0
+    _write_json(fixture, data)
+    _run("fixture", "validate", fixture, code=2)
+    _chain(root, fixture.name, 1, "fixture_mismatch")
+    fixture.write_bytes(before)
+    for path in (bundle, out / "summary.json"):
+        external = path.rename(tmp_path / path.name)
+        path.symlink_to(external)
+        _chain(root, fixture.name, 1, "operation_locator")
+        _run("fixture", "export", bundle, "--out", tmp_path / "refused", code=2)
+        path.unlink()
+        external.rename(path)
+    _chain(root, fixture.name, 1)
+
+
+def test_totality_limits_and_origin_classes(tmp_path: Path) -> None:
+    probe = _seed(tmp_path, "archive")
+    out = tmp_path / ".underspec/out/limited"
+    _run("inspect", probe, "totality", "--max-witnesses", "2", "--out", out, code=10)
+    _chain(tmp_path, "/limited/", 4)
+    for path in out.glob("*.json"):
+        raw = json.loads(path.read_text())
+        raw["subjects"][0]["origin_classes"] = ["source_clause"]
+        raw["operation"]["totality_tier"] = "unknown"
+        _write_json(path, raw)
+    _chain(tmp_path, "/limited/", 4, "origin_classes_mismatch")
+    _chain(tmp_path, "/limited/", 4, "totality_tier")

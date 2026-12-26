@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from collections.abc import Sequence
-from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -38,8 +36,13 @@ from underspec.drift import check_prose_drift
 from underspec.errors import Diagnostic, UnderspecError
 from underspec.evaluate import load_witness_file, replay_witness
 from underspec.evidence import build_check_summary, write_evidence_bundle
-from underspec.fixture import export_fixture_file, load_fixture_file
-from underspec.index import lookup_index
+from underspec.fixture import export_fixture_file, load_fixture_file, unique_fields
+from underspec.index import (
+    fixture_lineage,
+    lookup_index,
+    validate_operation,
+    witness_member,
+)
 from underspec.inspection import build_mus_inspect_summary, inspect_mus, write_mus_evidence_bundle
 from underspec.model import FormalModel, load_model_file
 from underspec.probe import (
@@ -192,10 +195,53 @@ def _cmd_validate(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+_PROBE_EXAMPLE = r"""Can every order fit in one box? Try this Exploratory Probe in sh.
+The first line of output gives the scratch directory.
+(
+set -eu
+work=$(mktemp -d "${TMPDIR:-/tmp}/underspec.XXXXXXXX") || exit 1
+cd "$work" || exit 1
+pwd
+mkdir -p .underspec/probes
+probe=.underspec/probes/box.json
+out=.underspec/out/box
+rule='Orders have 1 to 5 items. A box fits up to 4 items.'
+printf '%s' "$rule" > rule.txt
+hash=$(shasum -a 256 rule.txt | cut -d' ' -f1)
+cat > "$probe" <<EOF
+{
+  "schema_version":"underspec.probe/v1", "id":"box", "title":"Box capacity",
+  "inputs":{"items":{"type":"int","min":1,"max":5}},
+  "behavior":{"fits":{"type":"bool"}},
+  "assertions":[{"id":"capacity","scope":"One box",
+    "expr":"b.fits == (x.items <= 4)",
+    "origins":[{"kind":"source_clause","id":"limit","file":"../../rule.txt",
+      "line_start":1,"line_end":1,"text":"$rule","sha256":"sha256:$hash"}]},
+    {"id":"always","scope":"Orders of 1 to 5 items","expr":"b.fits",
+     "origins":[{"kind":"agent_hypothesis","id":"guess",
+       "text":"Every order fits in one box."}]}]
+}
+EOF
+underspec refute "$probe" --assertion always --out "$out" || test "$?" -eq 10
+underspec replay "$probe" "$out"/witnesses/*.json
+)
+Here refute exits 10 at 5 items. Replay each Witness independently against the
+model before relying on it. Keep competing readings separate for the owner.
+Use direct tests when they settle the question.
+
+Retention is optional. Omit --out for a summary without a saved bundle.
+Run underspec lookup --model-id box in the scratch directory to see fresh hits.
+Keep reusable Probes in .underspec/probes/ with sources cited by relative path.
+Lookup skips Probes in .underspec/out/ alone. Ignored output may need rebuilding
+after checkout. Fresh means recorded dependencies match. Check applicability
+separately. Neither freshness nor replay grants owner approval."""
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="underspec",
         description="Agent-native specification verification tool.",
+        epilog="For a runnable Exploratory Probe example, see underspec refute --help.",
     )
     parser.add_argument(
         "--version",
@@ -219,7 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
         "replay",
         help="Independently replay standalone witness JSON records outside Z3.",
     )
-    replay_p.add_argument("model", help="Path to underspec.model/v1 JSON file.")
+    replay_p.add_argument("model", help="Path to underspec.probe/v1 or underspec.model/v1 JSON.")
     replay_p.add_argument(
         "witnesses",
         nargs="+",
@@ -237,9 +283,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     inspect_p = subparsers.add_parser(
         "inspect",
-        help="Run one focused inspection on an Exploratory Probe.",
+        help="Inspect Probe totality or find conflicts in a Probe or Formal Model.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_PROBE_EXAMPLE,
     )
-    inspect_p.add_argument("target", help="Path to an underspec.probe/v1 JSON file.")
+    inspect_p.add_argument(
+        "target", help="Probe JSON for totality or mus, or Formal Model JSON for mus."
+    )
     inspect_p.add_argument(
         "query",
         choices=["totality", "mus"],
@@ -281,6 +331,7 @@ def build_parser() -> argparse.ArgumentParser:
     lookup_p = subparsers.add_parser(
         "lookup",
         help="Query the disposable pointer-only Knowledge Index.",
+        description="Fresh hits match recorded dependencies. Check applicability separately.",
     )
     lookup_p.add_argument("--model-id", help="Filter by Formal Model or Probe ID.")
     lookup_p.add_argument("--kind", help="Filter by record kind.")
@@ -307,6 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
     fixture_export_p = fixture_sub.add_parser(
         "export",
         help="Export replay-verified fixtures from a Witness or evidence bundle.",
+        description="Keep focused summaries, bundles and Witness files together for export.",
     )
     fixture_export_p.add_argument(
         "source",
@@ -330,6 +382,8 @@ def build_parser() -> argparse.ArgumentParser:
     refute_p = subparsers.add_parser(
         "refute",
         help="Refute one named assertion in an Exploratory Probe.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_PROBE_EXAMPLE,
     )
     refute_p.add_argument("target", help="Path to an underspec.probe/v1 JSON file.")
     refute_p.add_argument(
@@ -356,10 +410,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     compare_p = subparsers.add_parser(
         "compare",
-        help="Compare two explicitly pinned Ratified Contracts.",
+        help="Compare compatible Probes, pinned Ratified Contracts or mixed pairs.",
+        description=(
+            "Compare compatible Probes, pinned Ratified Contracts or mixed pairs.\n"
+            "Each Contract needs its approved decisions file and any reading pins."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=_PROBE_EXAMPLE,
     )
-    compare_p.add_argument("left", help="Path to the left underspec.model/v1 JSON file.")
-    compare_p.add_argument("right", help="Path to the right underspec.model/v1 JSON file.")
+    compare_p.add_argument(
+        "left", help="Path to the left underspec.probe/v1 or underspec.model/v1."
+    )
+    compare_p.add_argument(
+        "right", help="Path to the right underspec.probe/v1 or underspec.model/v1."
+    )
     compare_p.add_argument(
         "--left-decisions",
         help="Left underspec.decisions/v1 authority file (required for Contract targets).",
@@ -1019,24 +1083,25 @@ def _cmd_fixture(args: argparse.Namespace) -> int:
 
 def _export_fixtures_from_source(source: Path, out: Path) -> list[Path]:
     try:
-        raw = json.loads(source.read_text(encoding="utf-8"))
+        raw = json.loads(source.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     except OSError as exc:
         raise UnderspecError(
             [Diagnostic("file_error", "$", f"cannot read fixture source: {exc}")]
         ) from exc
-    except json.JSONDecodeError as exc:
+    except ValueError as exc:
         raise UnderspecError(
             [
                 Diagnostic(
                     "json_error",
                     "$",
-                    f"invalid source JSON: {exc.msg} (line {exc.lineno})",
+                    f"invalid source JSON: {exc}",
                 )
             ]
         ) from exc
     if not isinstance(raw, dict):
         raise UnderspecError([Diagnostic("invalid_schema", "$", "source must be a JSON object")])
 
+    source = source.absolute()
     schema_version = raw.get("schema_version")
     if schema_version == "underspec.witness/v1":
         bundle_path = _find_bundle_for_witness(source)
@@ -1045,7 +1110,6 @@ def _export_fixtures_from_source(source: Path, out: Path) -> list[Path]:
     elif schema_version == "underspec.bundle/v1":
         bundle_path = source
         bundle = raw
-        witness_paths = _bundle_witnesses(source.parent, bundle)
     elif schema_version == RESULT_SCHEMA_VERSION:
         bundle_path_raw = raw.get("bundle_path")
         if not isinstance(bundle_path_raw, str) or not bundle_path_raw:
@@ -1058,9 +1122,42 @@ def _export_fixtures_from_source(source: Path, out: Path) -> list[Path]:
                     )
                 ]
             )
-        bundle_path = Path(bundle_path_raw) / "bundle.json"
+        bundle_path = Path(bundle_path_raw).absolute() / "bundle.json"
+        if source.name == "summary.json" and not Path(bundle_path_raw).is_absolute():
+            for parent in source.parents:
+                if parent.name == ".underspec":
+                    bundle_path = parent.parent / bundle_path_raw / "bundle.json"
+                    break
+        if (
+            source.name == "summary.json"
+            and bundle_path.parent.resolve() != source.parent.resolve()
+        ):
+            raise UnderspecError(
+                [
+                    Diagnostic(
+                        "bundle_locator_mismatch",
+                        "$.bundle_path",
+                        "summary points outside its operation",
+                    )
+                ]
+            )
         bundle = _load_bundle_json(bundle_path)
-        witness_paths = _bundle_witnesses(bundle_path.parent, bundle)
+        if source != bundle_path.with_name("summary.json"):
+            summary = bundle_path.with_name("summary.json")
+            try:
+                canonical = json.loads(
+                    summary.read_text(encoding="utf-8"), object_pairs_hook=unique_fields
+                )
+            except (ValueError, OSError):
+                canonical = None
+            if canonical != raw:
+                raise UnderspecError(
+                    [
+                        Diagnostic(
+                            "result_mismatch", "$", "result differs from the canonical summary"
+                        )
+                    ]
+                )
     else:
         raise UnderspecError(
             [
@@ -1072,57 +1169,43 @@ def _export_fixtures_from_source(source: Path, out: Path) -> list[Path]:
             ]
         )
 
-    subjects, subject_lineage = _load_bundle_subjects(bundle_path, bundle)
-    project_root = _fixture_project_root(bundle_path, subject_lineage)
-    operation_raw = bundle.get("operation")
-    operation = operation_raw if isinstance(operation_raw, dict) else {}
-    solver_params = bundle.get("solver_params") or bundle.get("solver_policy") or {}
-
-    lineage: dict[str, Any] = {
-        "source_locator": "",
-        "operation": {
-            "id": operation.get("name") or bundle.get("command", "check"),
-            "assertion_id": operation.get("assertion_id"),
-        },
-        "mode": operation.get("mode") or _bundle_mode(subjects),
-        "authority": operation.get("authority") or _bundle_authority(subjects),
-        "tool_version": str(bundle.get("tool_version", __version__)),
-        "solver": {
-            "z3_version": str(bundle.get("z3_version", "")),
-            "cvc5_version": bundle.get("cvc5_version"),
-            "bounds": dict(solver_params),
-        },
-    }
-    if len(subjects) == 1:
-        lineage["model_locator"] = subject_lineage[0]["locator"]
-    else:
-        lineage["subjects"] = subject_lineage
-    if not lineage["solver"]["z3_version"] or not lineage["solver"]["bounds"]:
-        raise UnderspecError(
-            [
-                Diagnostic(
-                    "missing_lineage",
-                    "$.bundle",
-                    "evidence bundle lacks tool or solver lineage required for fixture export",
-                )
-            ]
+    project_root = next(
+        (parent.parent for parent in bundle_path.parents if parent.name == ".underspec"), None
+    )
+    if project_root is None:
+        # Explicit, non-indexed paths are also supported by the CLI.
+        project_root = next(
+            (
+                parent
+                for parent in bundle_path.parents
+                if (parent / "model.json").is_file()
+                or (parent / ".underspec").is_dir()
+                or (parent / ".git").exists()
+            ),
+            bundle_path.parent.parent,
         )
+    metadata, state, failures = validate_operation(bundle_path, bundle, project_root)
+    subjects = state["loaded"]
+    if failures:
+        raise UnderspecError(
+            [Diagnostic("invalid_lineage", "$.bundle", ", ".join(sorted(set(failures))))]
+        )
+    if schema_version == "underspec.witness/v1":
+        if not witness_member(source, raw, bundle_path, bundle):
+            raise UnderspecError(
+                [
+                    Diagnostic(
+                        "witness_unreferenced",
+                        "$",
+                        "Witness ID and path must match the source bundle",
+                    )
+                ]
+            )
+    else:
+        witness_paths = _bundle_witnesses(bundle_path.parent, bundle)
     outputs: list[Path] = []
     for witness_path, witness in witness_paths:
-        export_lineage = deepcopy(lineage)
-        export_lineage["source_locator"] = _relative_locator(witness_path, project_root)
-        if "model_locator" in export_lineage:
-            export_lineage["model_locator"] = _relative_locator(
-                Path(str(export_lineage["model_locator"])), project_root
-            )
-        if "subjects" in export_lineage:
-            export_lineage["subjects"] = [
-                {
-                    **item,
-                    "locator": _relative_locator(Path(str(item["locator"])), project_root),
-                }
-                for item in export_lineage["subjects"]
-            ]
+        export_lineage = fixture_lineage(metadata, state["paths"], witness_path, project_root)
         target = out if len(witness_paths) == 1 else out / f"{witness['witness_id']}.fixture.json"
         target.parent.mkdir(parents=True, exist_ok=True)
         export_fixture_file(
@@ -1153,14 +1236,14 @@ def _find_bundle_for_witness(path: Path) -> Path:
 
 def _load_bundle_json(path: Path) -> dict[str, Any]:
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     except OSError as exc:
         raise UnderspecError(
             [Diagnostic("file_error", "$", f"cannot read evidence bundle: {exc}")]
         ) from exc
-    except json.JSONDecodeError as exc:
+    except ValueError as exc:
         raise UnderspecError(
-            [Diagnostic("json_error", "$", f"invalid bundle JSON: {exc.msg}")]
+            [Diagnostic("json_error", "$", f"invalid bundle JSON: {exc}")]
         ) from exc
     if not isinstance(raw, dict) or raw.get("schema_version") != "underspec.bundle/v1":
         raise UnderspecError(
@@ -1188,110 +1271,6 @@ def _bundle_witnesses(
     return witnesses
 
 
-def _bundle_model_path(bundle_path: Path, bundle: dict[str, Any]) -> Path:
-    model_id = bundle.get("model_id")
-    if not isinstance(model_id, str) or not model_id:
-        raise UnderspecError(
-            [Diagnostic("invalid_bundle", "$.model_id", "bundle model_id is required")]
-        )
-    current = bundle_path.parent
-    for parent in (current, *current.parents):
-        if parent.name == ".underspec":
-            candidate = parent / model_id / "model.json"
-            if candidate.is_file():
-                return candidate
-    for parent in (current, *current.parents):
-        candidate = parent / "model.json"
-        if candidate.is_file():
-            return candidate
-    raise UnderspecError(
-        [
-            Diagnostic(
-                "model_not_found",
-                "$.model_id",
-                "canonical model.json could not be located from the bundle",
-            )
-        ]
-    )
-
-
-def _load_bundle_subjects(
-    bundle_path: Path, bundle: dict[str, Any]
-) -> tuple[list[Probe | FormalModel], list[dict[str, Any]]]:
-    raw_subjects = bundle.get("subjects")
-    if isinstance(raw_subjects, list) and raw_subjects:
-        loaded: list[Probe | FormalModel] = []
-        lineage: list[dict[str, Any]] = []
-        for index, raw in enumerate(raw_subjects):
-            if not isinstance(raw, dict):
-                raise UnderspecError(
-                    [Diagnostic("invalid_bundle", "$.subjects", "subject must be an object")]
-                )
-            schema = raw.get("schema_version")
-            digest = raw.get("digest") or raw.get("model_ast_digest")
-            subject_id = raw.get("id")
-            if not isinstance(schema, str) or not isinstance(digest, str):
-                raise UnderspecError(
-                    [
-                        Diagnostic(
-                            "invalid_bundle",
-                            "$.subjects",
-                            "subject schema_version and digest are required",
-                        )
-                    ]
-                )
-            path, subject = _locate_exact_subject(
-                bundle_path.parent, schema, str(subject_id or ""), digest
-            )
-            loaded.append(subject)
-            lineage.append(
-                {
-                    "role": raw.get("role", "left" if index == 0 else "right"),
-                    "locator": str(path.resolve()),
-                }
-            )
-        return loaded, lineage
-
-    model_path = _bundle_model_path(bundle_path, bundle)
-    model = load_model_file(model_path)
-    if model.id != bundle.get("model_id") or model.model_ast_digest != bundle.get(
-        "model_ast_digest"
-    ):
-        raise UnderspecError(
-            [
-                Diagnostic(
-                    "stale_dependency",
-                    "$.bundle.model_ast_digest",
-                    "bundle does not match the canonical Formal Model",
-                )
-            ]
-        )
-    return [model], [
-        {
-            "role": "subject",
-            "locator": str(model_path.resolve()),
-            "mode": "contract",
-            "authority": "ratified",
-        }
-    ]
-
-
-def _fixture_project_root(bundle_path: Path, subject_lineage: list[dict[str, Any]]) -> Path:
-    for parent in (bundle_path.parent, *bundle_path.parents):
-        if (parent / ".git").exists() or (parent / ".underspec").is_dir():
-            return parent
-    paths = [Path(str(item["locator"])).resolve().parent for item in subject_lineage]
-    if paths:
-        return Path(os.path.commonpath([str(path) for path in paths]))
-    return bundle_path.parent
-
-
-def _relative_locator(path: Path, root: Path) -> str:
-    if path.is_absolute():
-        return Path(os.path.relpath(path.resolve(), root.resolve())).as_posix()
-    return path.as_posix()
-
-
 def _fixture_validation_base(fixture_path: Path) -> Path:
     try:
         raw = json.loads(fixture_path.read_text(encoding="utf-8"))
@@ -1311,62 +1290,6 @@ def _fixture_validation_base(fixture_path: Path) -> Path:
         if all(Path(locator).is_absolute() or (parent / locator).exists() for locator in locators):
             return parent
     return fixture_path.parent
-
-
-def _locate_exact_subject(
-    start: Path, schema: str, subject_id: str, digest: str
-) -> tuple[Path, Probe | FormalModel]:
-    candidates: list[Path] = []
-    for parent in (start, *start.parents):
-        candidates.extend(parent.glob("*.json"))
-        if parent.name == ".underspec":
-            candidates.extend(parent.glob("*/model.json"))
-            candidates.extend(parent.glob("*/probes/*.json"))
-            candidates.extend(parent.glob("*/probes/**/*.json"))
-            break
-    seen: set[Path] = set()
-    for path in candidates:
-        resolved = path.resolve()
-        if resolved in seen or not path.is_file():
-            continue
-        seen.add(resolved)
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
-        if not isinstance(raw, dict) or raw.get("schema_version") != schema:
-            continue
-        try:
-            subject = (
-                load_probe_file(path) if schema == PROBE_SCHEMA_VERSION else load_model_file(path)
-            )
-        except UnderspecError:
-            continue
-        if subject.id == subject_id and subject.model_ast_digest == digest:
-            return path, subject
-    raise UnderspecError(
-        [
-            Diagnostic(
-                "subject_not_found",
-                "$.bundle.subjects",
-                f"cannot locate exact {schema} subject {subject_id!r} with digest {digest!r}",
-            )
-        ]
-    )
-
-
-def _bundle_mode(subjects: list[Probe | FormalModel]) -> str:
-    modes = {"probe" if isinstance(subject, Probe) else "contract" for subject in subjects}
-    return modes.pop() if len(modes) == 1 else "mixed"
-
-
-def _bundle_authority(subjects: list[Probe | FormalModel]) -> str:
-    authorities = {
-        "agent_authored" if isinstance(subject, Probe) else "derived" for subject in subjects
-    }
-    if len(authorities) == 1:
-        return authorities.pop()
-    return "mixed"
 
 
 def _cmd_check(args: argparse.Namespace) -> int:

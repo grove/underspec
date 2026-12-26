@@ -1,0 +1,89 @@
+{
+  "schema_version": "underspec.probe/v1",
+  "id": "urgent",
+  "title": "urgent takes precedence",
+  "inputs": {
+    "free": {
+      "type": "int",
+      "min": 0,
+      "max": 8
+    },
+    "queued": {
+      "type": "int",
+      "min": 0,
+      "max": 12
+    },
+    "urgent": {
+      "type": "bool"
+    },
+    "retry": {
+      "type": "bool"
+    }
+  },
+  "behavior": {
+    "started": {
+      "type": "int",
+      "min": 0,
+      "max": 4
+    }
+  },
+  "assertions": [
+    {
+      "id": "dispatch",
+      "scope": "One homogeneous batch, free 0..8, queued 0..12 and all flag pairs. Observe starts.",
+      "expr": "b.started <= x.queued and b.started <= (if x.urgent then x.free else (if x.free < 2 then 0 else x.free - 2)) and (b.started == 4 or b.started == x.queued or b.started == (if x.urgent then x.free else (if x.free < 2 then 0 else x.free - 2)))",
+      "origins": [
+        {
+          "kind": "source_clause",
+          "id": "C9",
+          "file": "../../thumbnail.md",
+          "line_start": 9,
+          "line_end": 9,
+          "text": "Inputs are integer free slots (0..8), integer queued jobs (0..12) and Boolean flags.",
+          "sha256": "sha256:fbfad3eeb8001bd4bd0cf29c0ec3991bbcd22b94b801d3be4c99fad1ce583654"
+        },
+        {
+          "kind": "source_clause",
+          "id": "C10",
+          "file": "../../thumbnail.md",
+          "line_start": 10,
+          "line_end": 10,
+          "text": "Start as many queued jobs as possible without exceeding free slots or the batch cap of four.",
+          "sha256": "sha256:4289b500d215c7ad387a713db70a378adc3e7608ed64240be3d626b33b1bfc18"
+        },
+        {
+          "kind": "source_clause",
+          "id": "C11",
+          "file": "../../thumbnail.md",
+          "line_start": 11,
+          "line_end": 11,
+          "text": "For ordinary work leave two free slots for priority traffic. If fewer than two are free, start no ordinary jobs.",
+          "sha256": "sha256:0f65615464bef2f02370585ffebc5d94b1593e2f0fb3e3ae966ee0f6fa4070ea"
+        },
+        {
+          "kind": "source_clause",
+          "id": "C12",
+          "file": "../../thumbnail.md",
+          "line_start": 12,
+          "line_end": 12,
+          "text": "Urgent work may use every free slot subject to the batch cap.",
+          "sha256": "sha256:e5f11e9adaf972226456f8304353e88efb5f3ad5a13ddc51cf3070400bd05164"
+        },
+        {
+          "kind": "source_clause",
+          "id": "C13",
+          "file": "../../thumbnail.md",
+          "line_start": 13,
+          "line_end": 13,
+          "text": "Retries are subject to the ordinary reservation. They can arrive marked urgent.",
+          "sha256": "sha256:86adc78af22cea836a623470d02c1ea4f0e8d1bf250a3a2dce2265ab9ed7bedd"
+        },
+        {
+          "kind": "agent_hypothesis",
+          "id": "precedence",
+          "text": "When both flags are set, urgent takes precedence."
+        }
+      ]
+    }
+  ]
+}

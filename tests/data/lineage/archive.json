@@ -1,0 +1,52 @@
+{
+  "schema_version": "underspec.probe/v1",
+  "id": "archive",
+  "title": "Original exporter capacity",
+  "inputs": {
+    "n": {
+      "type": "int",
+      "min": 0,
+      "max": 12
+    },
+    "notes": {
+      "type": "bool"
+    }
+  },
+  "behavior": {
+    "rows": {
+      "type": "int",
+      "min": 0,
+      "max": 12
+    }
+  },
+  "assertions": [
+    {
+      "id": "original",
+      "scope": "All valid requests before the fix",
+      "expr": "(x.n <= 7 implies b.rows == x.n) and (x.n > 7 implies b.rows == 7)",
+      "origins": [
+        {
+          "kind": "agent_hypothesis",
+          "id": "old_rule",
+          "text": "Original archive.py rows(n, notes) returns min(n, 7) regardless of notes."
+        }
+      ]
+    },
+    {
+      "id": "capacity",
+      "scope": "All valid requests with manifest and optional notes",
+      "expr": "(x.notes implies b.rows + 2 <= 8) and (not x.notes implies b.rows + 1 <= 8)",
+      "origins": [
+        {
+          "kind": "source_clause",
+          "id": "limit",
+          "text": "The archive has room for eight entries total. The exporter always writes one manifest and writes one extra entry when notes is true.\nReturn the greatest number of requested data rows that fit. A data row consumes one entry. A partially filled archive is fine.",
+          "file": "../../README.md",
+          "line_start": 3,
+          "line_end": 4,
+          "sha256": "sha256:bc3056aec1bdd2444153ea1682ffe26ef11232cba32899009098ce4d3d02a1d7"
+        }
+      ]
+    }
+  ]
+}

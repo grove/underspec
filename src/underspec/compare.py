@@ -269,16 +269,8 @@ def compare_contracts(
                 replay_limited = True
             if replay_limited:
                 relation = "unknown"
-            elif left_only.status == "unsat" and right_only.status == "unsat":
-                relation = "equivalent"
-            elif overlap.status == "unsat":
-                relation = "disjoint"
-            elif left_only.status == "unsat":
-                relation = "left_refines_right"
-            elif right_only.status == "unsat":
-                relation = "right_refines_left"
             else:
-                relation = "overlapping"
+                relation = comparison_relation(left_only.status, right_only.status, overlap.status)
 
             if relation != "unknown" and left_only.status == "sat":
                 witnesses.append(
@@ -418,11 +410,11 @@ def build_compare_summary(
         "operation": {
             "name": "compare",
             "query": "semantic_relation",
-            "claim": _relation_claim(result.relation),
+            "claim": relation_claim(result.relation),
             "relation": result.relation,
             "mode": "contract",
             "authority": "ratified",
-            "pins_digest": _pins_digest(result),
+            "pins_digest": comparison_pins_digest(subjects),
             "portable_witness": bool(result.witnesses),
         },
         "subjects": subjects,
@@ -483,7 +475,9 @@ def build_semantic_compare_summary(
     ]
     operation = summary["operation"]
     operation["mode"] = "mixed" if len(set(modes)) > 1 else modes[0]
-    operation["authority"] = "mixed" if any(mode == "probe" for mode in modes) else "ratified"
+    operation["authority"] = {"probe": "agent_authored", "mixed": "mixed", "contract": "ratified"}[
+        operation["mode"]
+    ]
     if any(mode == "probe" for mode in modes):
         operation["claim"] = f"{result.relation}_within_declared_probe_scope"
     return summary
@@ -530,7 +524,7 @@ def replay_comparison_witness(
         diagnostics.append(Diagnostic("invalid_id", "$.witness_id", "witness_id must be non-empty"))
         witness_id = ""
     kind = raw.get("kind")
-    if kind not in {
+    if not isinstance(kind, str) or kind not in {
         "comparison_left_only",
         "comparison_right_only",
         "comparison_overlap",
@@ -554,6 +548,10 @@ def replay_comparison_witness(
     assert isinstance(digests, dict)
     assert isinstance(pins, dict)
     assert isinstance(observers, dict)
+    if any(set(fields) != {"left", "right"} for fields in (digests, pins, observers)):
+        raise UnderspecError(
+            [Diagnostic("invalid_witness", "$", "expected exact left/right bindings")]
+        )
     binding = {
         "subject_digests": digests,
         "reading_pins": pins,
@@ -1135,8 +1133,13 @@ def _comparison_witness(
     }
     if behavior_alt is not None:
         witness["behavior_alt"] = behavior_alt
-    witness["witness_id"] = f"compare_{sha256_json(witness).split(':')[1][:12]}"
+    witness["witness_id"] = comparison_witness_id(witness)
     return witness
+
+
+def comparison_witness_id(witness: Mapping[str, Any]) -> str:
+    digest = sha256_json({**witness, "witness_id": ""})
+    return f"compare_{digest.split(':')[1][:12]}"
 
 
 def _filter_relation_witnesses(relation: str, witnesses: list[dict[str, Any]]) -> None:
@@ -1210,19 +1213,16 @@ def _semantic_subject_record(
     return payload
 
 
-def _pins_digest(result: CompareResult) -> str:
+def comparison_pins_digest(subjects: list[dict[str, Any]]) -> str:
+    """v1 operations group by side. Witness replay separately verifies the field maps."""
     return sha256_json(
         {
-            "left": {
-                "subject_digest": result.left.model_ast_digest,
-                "reading_pin": result.left_reading_pin,
-                "observer_pin": _observer_pin(result.left_observer_id),
-            },
-            "right": {
-                "subject_digest": result.right.model_ast_digest,
-                "reading_pin": result.right_reading_pin,
-                "observer_pin": _observer_pin(result.right_observer_id),
-            },
+            subject["role"]: {
+                "subject_digest": subject["digest"],
+                "reading_pin": subject["reading_pin"],
+                "observer_pin": subject["observer_pin"],
+            }
+            for subject in subjects
         }
     )
 
@@ -1239,7 +1239,20 @@ def _decode_observer_pin(raw: Any) -> str | None:
     return ""
 
 
-def _relation_claim(relation: str) -> str:
+def comparison_relation(left_only: str, right_only: str, overlap: str) -> str:
+    """Classify three completed directional and intersection queries."""
+    if left_only == right_only == "unsat":
+        return "equivalent"
+    if overlap == "unsat":
+        return "disjoint"
+    if left_only == "unsat":
+        return "left_refines_right"
+    if right_only == "unsat":
+        return "right_refines_left"
+    return "overlapping"
+
+
+def relation_claim(relation: str) -> str:
     return {
         "equivalent": "pinned_contracts_observationally_equivalent",
         "left_refines_right": "left_subset_of_right_proper_refinement",
